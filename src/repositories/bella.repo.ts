@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { bellaConfig, bellaDrafts, conversations, messages } from "../db/schema";
+import { bellaConfig, bellaDrafts, contacts, conversations, messages } from "../db/schema";
 
 /** Fila fija de `users` (1.74.0). No tiene auth_id: no puede iniciar sesión. */
 export const BELLA_USER_ID = "be11a000-0000-4000-8000-000000000001";
@@ -202,6 +202,16 @@ export async function descartarBorrador(
     )
     .returning({ id: bellaDrafts.id });
   return rows.length > 0;
+}
+
+export async function nombreDelContacto(db: Db, conversationId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ nombre: contacts.name })
+    .from(conversations)
+    .innerJoin(contacts, eq(contacts.id, conversations.contactId))
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
+  return row?.nombre ?? null;
 }
 
 /** Los últimos mensajes, del más viejo al más nuevo. */

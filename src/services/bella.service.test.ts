@@ -111,9 +111,21 @@ describe("el borrador en la base", () => {
   it("se genera, se ve en el hilo y marca la bandeja", async () => {
     const c = await conv("A");
     const b = await abrirBorrador(db, c, await escribe(c, "precio?"));
-    await generarBorrador(db, env, b!, que({ respuesta: "Hola" }).deps);
-    expect(await borradorVigente(db, c)).toMatchObject({ id: b, status: "pending", content: "Hola" });
+    await generarBorrador(db, env, b!, que({ respuesta: "Sale $14.000" }).deps);
+    expect(await borradorVigente(db, c)).toMatchObject({ id: b, status: "pending", content: "¡Hola! ¿Cómo estás?\nSale $14.000" });
     expect((await listConversations(db, {})).find((x) => x.id === c)?.bella).toBe("borrador");
+  });
+  it("saluda por el nombre la primera vez, no repite, y el nombre no viaja a la IA", async () => {
+    const c = await conv("Gonzalez Laura");
+    const { modelo, deps } = que({ respuesta: "Sale $14.000" });
+    const b1 = await abrirBorrador(db, c, await escribe(c, "precio?"));
+    await generarBorrador(db, env, b1!, deps);
+    expect((await borradorVigente(db, c))!.content).toBe("¡Hola Laura! ¿Cómo estás?\nSale $14.000");
+    await addAgentMessage(db, c, "Sale $14.000", "bella");
+    const b2 = await abrirBorrador(db, c, await escribe(c, "y en efectivo?"));
+    await generarBorrador(db, env, b2!, deps);
+    expect((await borradorVigente(db, c))!.content).toBe("Sale $14.000");
+    expect(JSON.stringify(modelo.mock.calls)).not.toMatch(/Laura|Gonzalez/);
   });
   it("Meta reenvía el mismo mensaje: un solo borrador", async () => {
     const c = await conv("B");
