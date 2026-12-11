@@ -48,7 +48,8 @@ const ESQUEMA = {
   },
 };
 
-const RONDAS_DE_CONSULTA = 2;
+/** Buscar el servicio, ver los turnos y corregir un dato si hizo falta. */
+const RONDAS_DE_CONSULTA = 3;
 
 type Item = { type: string; name?: string; arguments?: string; call_id?: string; content?: { type: string; text?: string }[] };
 type RespuestaHttp = {

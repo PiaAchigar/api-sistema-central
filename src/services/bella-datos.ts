@@ -8,7 +8,9 @@ import { getConfigRow, listOpenHours } from "../repositories/company-config.repo
 import { listarPacksPublicos, listarZonasPublicas } from "../repositories/depilacion.repo";
 import { listActivePromotions } from "../repositories/promotions.repo";
 import { searchTreatments } from "../repositories/treatments.repo";
+import { dayOfWeek, utcToLocalDateString } from "../lib/time";
 import type { Herramienta } from "./bella-modelo";
+import { herramientaDeTurnos, type TurnosParaBella } from "./bella-turnos";
 
 /** TODO lo que Bella puede saber sale de acá, y todo es de lectura. No agregar
  *  funciones que escriban: saldos, precios y deudas quedan fuera de su alcance
@@ -18,14 +20,30 @@ const SIN_PRECIO = "sin cargar: derivá a una persona";
 const recortar = (s: string | null | undefined, n = 500) =>
   !s ? null : s.length > n ? `${s.slice(0, n)}…` : s;
 
-export type ContextoDeBella = { texto: string; estado: EstadoDeAtencion | null };
+export type ContextoDeBella = {
+  texto: string;
+  estado: EstadoDeAtencion | null;
+  /** Textos de la base que nombran horas: lo único que Bella puede repetir. */
+  horas?: string;
+};
 
 export type DatosDeBella = {
   contexto: ContextoDeBella;
   herramientas: Herramienta[];
   /** Se va llenando a medida que el modelo consulta. */
   consultados: DatosConsultados;
+  turnos?: TurnosParaBella;
 };
+
+const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+
+/** Dos semanas con su fecha, para que no tenga que calcular qué día cae "el martes". */
+function proximosDias(ahora: Date): string {
+  return Array.from({ length: 14 }, (_, i) => {
+    const f = utcToLocalDateString(new Date(ahora.getTime() + i * 86_400_000));
+    return `${DIAS_CORTOS[dayOfWeek(f)]} ${f}`;
+  }).join(", ");
+}
 
 export async function prepararDatos(
   db: Db,
@@ -55,6 +73,7 @@ export async function prepararDatos(
 
   const texto = [
     `Ahora: ${new Intl.DateTimeFormat("es-AR", { timeZone: "America/Argentina/Buenos_Aires", dateStyle: "full", timeStyle: "short" }).format(ahora)}.`,
+    `Próximos días: ${proximosDias(ahora)}.`,
     estado === null ? "No se sabe si el local está abierto." : estado.abierto ? "El local está abierto." : `El local está cerrado. Abre ${estado.cuando}.`,
     `\nHorarios de atención:\n${textoDeHorarios(horas)}`,
     `\nDirección: ${empresa?.address?.trim() || "sin cargar"}`,
@@ -78,6 +97,7 @@ export async function prepararDatos(
     properties: { consulta: { type: "string", description: "Qué busca la clienta, con palabras de tratamientos" } },
   };
 
+  const turnos: TurnosParaBella = { bloques: [], avisos: [] };
   const herramientas: Herramienta[] = [
     {
       nombre: "buscar_servicios",
@@ -156,7 +176,13 @@ export async function prepararDatos(
           };
         }),
     },
+    herramientaDeTurnos(db, consultados, turnos),
   ];
 
-  return { contexto: { texto, estado }, herramientas, consultados };
+  const horasConocidas = [
+    textoDeHorarios(horas),
+    ...activas.map((f) => `${f.question} ${f.answer}`),
+    ...promos.map((p) => p.description ?? ""),
+  ].join("\n");
+  return { contexto: { texto, estado, horas: horasConocidas }, herramientas, consultados, turnos };
 }

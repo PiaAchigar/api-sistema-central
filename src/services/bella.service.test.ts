@@ -100,6 +100,23 @@ describe("qué contesta Bella", () => {
   it("si la regla ya contestó todo, no deja borrador", async () => {
     expect(await pensarRespuesta(db, clienta("horario?"), que({ accion: "nada" }).deps)).toMatchObject({ status: "expired" });
   });
+  it("los turnos los escribe el sistema donde la IA dejó la marca, y avisa que se revisen", async () => {
+    const { deps } = que({ respuesta: "Tengo estos turnos:\n{turnos}\n¿Cuál preferís?" });
+    const preparar = async () => ({ ...datos(), turnos: { bloques: ["• Lunes 14/12 con Tamara: 9:00"], avisos: ["Revisá la Agenda"] } });
+    const r = await pensarRespuesta(db, clienta("que turnos hay?"), { ...deps, preparar });
+    expect(r).toMatchObject({ needsHuman: false, content: "Tengo estos turnos:\n• Lunes 14/12 con Tamara: 9:00\n¿Cuál preferís?" });
+    expect(r.warnings).toContain("Revisá la Agenda");
+  });
+  it("un horario inventado no llega al Inbox", async () => {
+    for (const respuesta of ["Tengo lugar el martes a las 11:30", "Tengo {turnos}"]) {
+      const r = await pensarRespuesta(db, clienta("turno?"), que({ respuesta }).deps);
+      expect(r).toMatchObject({ needsHuman: true, content: null, reason: expect.stringContaining("horario") });
+    }
+  });
+  it("puede repetir la hora que propuso la clienta", async () => {
+    const r = await pensarRespuesta(db, clienta("puede ser a las 10?"), que({ accion: "derivar", respuesta: "El equipo te confirma el turno de las 10:00" }).deps);
+    expect(r).toMatchObject({ needsHuman: true, content: expect.stringContaining("10:00") });
+  });
   it("a la IA no le llegan el teléfono ni el DNI", async () => {
     const { modelo, deps } = que({ respuesta: "ok" });
     await pensarRespuesta(db, clienta("soy ana 1144490001 dni 30123456, precio?"), deps);

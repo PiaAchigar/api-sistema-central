@@ -8,7 +8,7 @@
 
 /** Los más comunes entre las clientas, sin acentos. Agregar acá el que falte. */
 const NOMBRES = new Set(
-  `abigail abril adrian adriana agostina agus agustin agustina ailen ailin alan alberto aldana
+  `abelimar abigail abril adelinda adrian adriana agostina agus agustin agustina ailen ailin alan alberto aldana
   alejandra alejandro alexis alfredo alicia alma amanda amelia ana anabel anabella anahi analia andrea
   andres andy angel angela angeles angelica antonela antonella antonia araceli ariana ariel ayelen
   aylen azul barbara bautista beatriz belen benjamin betina bianca blanca brenda brisa cami camila
