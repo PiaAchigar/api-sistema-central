@@ -70,12 +70,17 @@ describe("alerta de la cuenta de OpenAI", () => {
   it("la revisión prende la alerta, no la saca por un corte de red, y la saca cuando anda", enPrueba(async (db) => {
     await createAICredential(db, { provider: "openai", encryptedApiKey: await encrypt("sk-qa", CLAVE), model: "text-embedding-3-small" });
     const falla = (e: Error) => () => Promise.reject(e);
-    await revisarCuenta(db, env, falla(sinSaldo));
+    expect(await revisarCuenta(db, env, falla(sinSaldo))).toBe("bloqueada");
     expect((await estadoDeLaCuenta(db)).alerta).toBe("sin_credito");
-    await revisarCuenta(db, env, falla(new Error("red")));
+    expect(await revisarCuenta(db, env, falla(new Error("red")))).toBe("no_se_sabe");
     expect((await estadoDeLaCuenta(db)).alerta).toBe("sin_credito");
-    await revisarCuenta(db, env, async (k) => expect(k).toBe("sk-qa"));
+    expect(await revisarCuenta(db, env, async (k) => expect(k).toBe("sk-qa"))).toBe("anda");
     expect(await estadoDeLaCuenta(db)).toMatchObject({ alerta: null, desde: null });
+  }));
+
+  it("sin clave cargada no dice que anda", enPrueba(async (db) => {
+    await db.delete(schema.aiProviderCredentials);
+    expect(await revisarCuenta(db, env, async () => {})).toBe("sin_clave");
   }));
 
   it("descuenta sólo lo que gastó Bella después de anotar el saldo", enPrueba(async (db) => {

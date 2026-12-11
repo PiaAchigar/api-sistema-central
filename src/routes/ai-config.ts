@@ -5,7 +5,7 @@
 // n8n) las consuman. La api_key se cifra (AES-GCM) antes de guardarse y nunca
 // se devuelve en una respuesta HTTP — ni siquiera a `/credentials` (GET).
 import { Hono } from "hono";
-import { badRequest, notFound } from "../lib/errors";
+import { AppError, badRequest, notFound } from "../lib/errors";
 import { requireAuth, requirePermission } from "../middleware/auth";
 import {
   createAICredential,
@@ -223,7 +223,9 @@ aiConfigRouter.put("/cuenta/saldo", requireAuth, requirePermission("crm-config",
 // "Ya cargué saldo": prueba en el momento, sin esperar a la revisión de cada hora.
 aiConfigRouter.post("/cuenta/revisar", requireAuth, requirePermission("crm-config", "manage"), async (c) => {
   const db = createDb(c.env);
-  await revisarCuenta(db, c.env);
+  const r = await revisarCuenta(db, c.env);
+  if (r === "sin_clave") throw badRequest("Todavía no hay una clave de OpenAI cargada");
+  if (r === "no_se_sabe") throw new AppError(502, "OpenAI no contestó. Probá de nuevo en un rato");
   return c.json(await estadoDeLaCuenta(db));
 });
 

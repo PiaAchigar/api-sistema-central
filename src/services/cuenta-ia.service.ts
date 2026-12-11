@@ -31,17 +31,19 @@ export async function revisarCuenta(
   db: Db,
   env: Pick<AppBindings, "CREDENTIALS_ENCRYPTION_KEY">,
   probar: (apiKey: string) => Promise<unknown> = (k) => generateEmbedding("hola", k),
-): Promise<void> {
+): Promise<"anda" | "bloqueada" | "sin_clave" | "no_se_sabe"> {
   const cred = await getActiveCredential(db, env.CREDENTIALS_ENCRYPTION_KEY, "openai");
-  if (!cred) return;
+  if (!cred) return "sin_clave";
   try {
     await probar(cred.apiKey);
   } catch (err) {
     // Un corte de red o un límite momentáneo no dice nada del saldo.
-    if (!(await anotarFalla(db, err))) console.error("[cuenta-ia] la revisión falló", err);
-    return;
+    if (await anotarFalla(db, err)) return "bloqueada";
+    console.error("[cuenta-ia] la revisión falló", err);
+    return "no_se_sabe";
   }
   await quitarBloqueo(db);
+  return "anda";
 }
 
 export async function estadoDeLaCuenta(db: Db, ahora: Date = new Date()) {
