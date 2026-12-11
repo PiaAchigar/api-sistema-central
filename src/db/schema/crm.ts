@@ -198,6 +198,8 @@ export const conversations = pgTable("conversations", {
   lastMessageAt: timestamp("last_message_at"),
   /** 1.71.0 — Entró por un número compartido sin titular: Laura elige la ficha. */
   needsContactReview: boolean("needs_contact_review").notNull().default(false),
+  /** 1.74.0 — Último aviso de "fuera de horario" (uno solo por cierre). */
+  afterHoursSentAt: timestamp("after_hours_sent_at"),
   createdAt: createdAt(),
 });
 
@@ -208,7 +210,41 @@ export const messages = pgTable("messages", {
   content: text("content"),
   mediaUrl: varchar("media_url", { length: 255 }),
   externalId: varchar("external_id", { length: 255 }),
+  /** 1.74.0 — persona | regla | bella | fuera_de_horario. NULL = mensaje viejo o de la clienta. */
+  origin: varchar("origin", { length: 20 }),
   createdAt: createdAt(),
+});
+
+/** 1.74.0 — Configuración de Bella IA. Una sola fila (id = 1). */
+export const bellaConfig = pgTable("bella_config", {
+  id: integer("id").primaryKey().default(1),
+  isEnabled: boolean("is_enabled").notNull().default(false),
+  model: varchar("model", { length: 100 }).notNull().default("gpt-6-luna"),
+  afterHoursEnabled: boolean("after_hours_enabled").notNull().default(false),
+  afterHoursText: text("after_hours_text").notNull(),
+  updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
+});
+
+/** 1.74.0 — Respuestas que propone Bella. La clienta no ve nada hasta que alguien envía. */
+export const bellaDrafts = pgTable("bella_drafts", {
+  id: id(),
+  conversationId: uuid("conversation_id").notNull(),
+  /** Único: un borrador por mensaje de la clienta. */
+  triggerMessageId: uuid("trigger_message_id").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("generating"),
+  content: text("content"),
+  needsHuman: boolean("needs_human").notNull().default(false),
+  reason: text("reason"),
+  warnings: text("warnings").array().notNull().default([]),
+  sources: jsonb("sources"),
+  model: varchar("model", { length: 100 }),
+  inputTokens: integer("input_tokens"),
+  outputTokens: integer("output_tokens"),
+  sentMessageId: uuid("sent_message_id"),
+  resolvedBy: varchar("resolved_by", { length: 255 }),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+  updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 });
 
 // Llamadas registradas contra un contacto. La tabla existe desde

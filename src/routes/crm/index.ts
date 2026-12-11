@@ -2,6 +2,7 @@
 import { Hono } from "hono";
 import { automationFaqsRouter } from "./automation-faqs";
 import { automationsRouter } from "./automations";
+import { bellaRouter } from "./bella";
 import { channelsRouter } from "./channels";
 import { contactsRouter } from "./contacts";
 import { contactLinksRouter } from "./contact-links";
@@ -25,5 +26,6 @@ crm.route("/channels", channelsRouter);
 crm.route("/conversations", conversationsRouter);
 crm.route("/automations", automationsRouter);
 crm.route("/automation-faqs", automationFaqsRouter);
+crm.route("/bella", bellaRouter);
 
 export { crm };

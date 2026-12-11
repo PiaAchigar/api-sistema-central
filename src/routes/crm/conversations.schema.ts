@@ -11,6 +11,8 @@ export const createConversationBody = z.object({
 
 export const sendMessageBody = z.object({
   content: z.string().min(1),
+  /** El borrador de Bella que se está enviando, tal cual o editado. */
+  draftId: z.string().uuid().optional(),
 });
 
 export const patchConversationBody = z

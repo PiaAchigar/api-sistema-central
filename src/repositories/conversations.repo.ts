@@ -78,8 +78,15 @@ export async function listConversations(db: Db, filters: ConversationFilters) {
     ORDER BY m.created_at DESC LIMIT 1
   )`;
 
+  // Qué dejó Bella en la conversación, para la marca de la bandeja.
+  const bella = sql<"borrador" | "persona" | null>`(
+    SELECT CASE WHEN d.needs_human THEN 'persona' ELSE 'borrador' END FROM bella_drafts d
+    WHERE d.conversation_id = ${conversations.id} AND d.status = 'pending'
+    ORDER BY d.created_at DESC LIMIT 1
+  )`;
+
   return db
-    .select({ ...listItemColumns, lastMessagePreview })
+    .select({ ...listItemColumns, lastMessagePreview, bella })
     .from(conversations)
     .leftJoin(contacts, eq(contacts.id, conversations.contactId))
     .where(conds.length ? and(...conds) : undefined)
@@ -217,12 +224,20 @@ export async function upsertConversation(
   return (await selectListItemById(db, id))!;
 }
 
+/** Quién escribió un mensaje saliente (`messages.origin`, 1.74.0). */
+export type OrigenDeMensaje = "persona" | "regla" | "bella" | "fuera_de_horario";
+
 /** Persiste un mensaje del agente y actualiza contadores en la misma transacción. */
-export async function addAgentMessage(db: Db, conversationId: string, content: string) {
+export async function addAgentMessage(
+  db: Db,
+  conversationId: string,
+  content: string,
+  origin: OrigenDeMensaje = "persona",
+) {
   return db.transaction(async (tx) => {
     const rows = await tx
       .insert(messages)
-      .values({ conversationId, senderType: "agent", content })
+      .values({ conversationId, senderType: "agent", content, origin })
       .returning({
         id: messages.id,
         senderType: messages.senderType,
@@ -285,6 +300,7 @@ export async function getConversationCore(db: Db, id: string) {
       id: conversations.id,
       contactId: conversations.contactId,
       channel: conversations.channel,
+      assignedAgentId: conversations.assignedAgentId,
     })
     .from(conversations)
     .where(eq(conversations.id, id))

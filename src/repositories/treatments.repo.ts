@@ -19,6 +19,8 @@ export type TreatmentResult = {
   // Campos nuevos (Task 3): de dónde viene el resultado y cómo se cobra.
   kind: TreatmentKind;
   price: number | null;
+  /** Precio en efectivo del servicio. NULL si no está cargado o no es un servicio. */
+  unit_price_cash: number | null;
   price_label: string;
 };
 
@@ -105,6 +107,7 @@ export async function searchTreatments(
         -- El 0 se descarta igual que el NULL porque en esta base significa
         -- "no cargado", no "gratis".
         NULLIF(COALESCE(NULLIF(s.unit_price_list, 0), NULLIF(s.unit_price_cash, 0)), 0) AS price,
+        NULLIF(s.unit_price_cash, 0) AS unit_price_cash,
         'service'::text AS kind,
         s.benefits,
         s.contraindications,
@@ -130,6 +133,7 @@ export async function searchTreatments(
         a.description,
         NULL::numeric AS unit_price_list,
         a.monthly_base_price AS price,
+        NULL::numeric AS unit_price_cash,
         'activity'::text AS kind,
         NULL::text AS benefits,
         NULL::text AS contraindications,
@@ -149,6 +153,7 @@ export async function searchTreatments(
         t.description,
         NULL::numeric AS unit_price_list,
         t.list_price AS price,
+        NULL::numeric AS unit_price_cash,
         'training'::text AS kind,
         NULL::text AS benefits,
         NULL::text AS contraindications,

@@ -20,7 +20,7 @@ import {
   getCustomerByContactId,
 } from "../../repositories/customers.repo";
 import { nombreCorto } from "../../lib/nombre-corto";
-import { listActiveLocalUsers } from "../../repositories/users.repo";
+import { getBellaUser, listActiveLocalUsers } from "../../repositories/users.repo";
 import { runAutomations } from "../../services/automation.service";
 import type { AppBindings, Variables } from "../../env";
 
@@ -52,11 +52,17 @@ dealsRouter.get(
   async (c) => {
     const db = createDb(c.env);
     const agentes = await listActiveLocalUsers(db);
+    // Sólo el Inbox pide a Bella: no se le asignan deals.
+    const bella = c.req.query("incluirIA") === "1" ? await getBellaUser(db) : null;
     return c.json(
-      agentes.map((a) => ({
-        ...a,
-        nombreCorto: nombreCorto(a.fullName, a.email),
-      })),
+      [
+        ...agentes.map((a) => ({
+          ...a,
+          nombreCorto: nombreCorto(a.fullName, a.email),
+          esIA: false,
+        })),
+        ...(bella ? [{ ...bella, nombreCorto: "🤖 Bella IA", esIA: true }] : []),
+      ],
     );
   },
 );

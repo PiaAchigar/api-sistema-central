@@ -4,7 +4,7 @@ import { getChannelByType } from "../../repositories/channels.repo";
 import { resolverContactoWhatsApp } from "../../repositories/contact-resolver.repo";
 import { addContactMessage, updateConversation, upsertConversation } from "../../repositories/conversations.repo";
 import { decrypt } from "../../services/crypto.service";
-import { runAutomations } from "../../services/automation.service";
+import { procesarMensajeEntrante } from "../../services/mensaje-entrante.service";
 import type { AppBindings } from "../../env";
 import {
   extractIncomingMessage,
@@ -49,7 +49,7 @@ async function processIncomingMessage(
   db: Db,
   env: AppBindings,
   executionCtx: ExecutionContext,
-  incoming: { from: string; waId: string; text: string },
+  incoming: { from: string; waId: string; text: string; esAdjunto?: boolean },
 ) {
   const { contact, needsReview } = await resolverContactoWhatsApp(db, incoming.from);
   const conversation = await upsertConversation(db, { contactId: contact.id, channel: "whatsapp" });
@@ -57,12 +57,13 @@ async function processIncomingMessage(
   const msg = await addContactMessage(db, conversation.id, incoming.text, incoming.waId);
   if (msg) {
     executionCtx.waitUntil(
-      runAutomations(db, env, {
-        type: "incoming_message",
+      procesarMensajeEntrante(db, env, {
         conversationId: conversation.id,
         contactId: contact.id,
         channel: "whatsapp",
+        messageId: msg.id,
         text: incoming.text,
+        esAdjunto: incoming.esAdjunto,
       }),
     );
   }

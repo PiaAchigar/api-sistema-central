@@ -20,7 +20,17 @@ import {
 import { resolverConversacion } from "../../repositories/contact-links.repo";
 import { decodeMessageCursor } from "../../lib/message-cursor";
 import { checkRateLimit } from "../../services/rate-limiter.service";
-import { runAutomations } from "../../services/automation.service";
+import { generarBorrador } from "../../services/bella.service";
+import { pedirBorrador, procesarMensajeEntrante } from "../../services/mensaje-entrante.service";
+import {
+  anotarMensajeEnviado,
+  BELLA_USER_ID,
+  borradorVigente,
+  descartarBorrador,
+  devolverBorrador,
+  tomarBorrador,
+  vencerBorradores,
+} from "../../repositories/bella.repo";
 import { sendAgentReply } from "../../services/messaging.service";
 import {
   avisosQuery,
@@ -108,7 +118,24 @@ conversationsRouter.post(
     }
 
     if (!(await getConversationById(db, id))) throw notFound("Conversation");
-    const msg = await sendAgentReply(db, c.env, id, c.req.valid("json").content);
+    const { content, draftId } = c.req.valid("json");
+    if (!draftId) {
+      // Contestó una persona por su cuenta: lo que Bella tenía escrito ya no va.
+      await vencerBorradores(db, id);
+      return c.json(await sendAgentReply(db, c.env, id, content), 201);
+    }
+    const quien = c.get("userEmail");
+    if (!(await tomarBorrador(db, { id: draftId, conversationId: id, texto: content, quien }))) {
+      throw conflict("Este borrador ya se envió o ya no está vigente");
+    }
+    let msg;
+    try {
+      msg = await sendAgentReply(db, c.env, id, content, "bella");
+    } catch (err) {
+      await devolverBorrador(db, draftId);
+      throw err;
+    }
+    await anotarMensajeEnviado(db, draftId, msg.id);
     return c.json(msg, 201);
   },
 );
@@ -157,11 +184,48 @@ conversationsRouter.patch(
   zValidator("json", patchConversationBody),
   async (c) => {
     const db = createDb(c.env);
-    const updated = await updateConversation(db, c.req.param("id"), c.req.valid("json"));
+    const id = c.req.param("id");
+    const cambios = c.req.valid("json");
+    const updated = await updateConversation(db, id, cambios);
     if (!updated) throw notFound("Conversation");
+    if (cambios.assignedAgentId === BELLA_USER_ID) {
+      const borradorId = await pedirBorrador(db, id);
+      if (borradorId) c.executionCtx.waitUntil(generarBorrador(db, c.env, borradorId));
+    } else if (cambios.assignedAgentId !== undefined || cambios.status === "closed") {
+      await vencerBorradores(db, id);
+    }
     return c.json(updated);
   },
 );
+
+// Borrador de Bella: el que está sin resolver, o null.
+conversationsRouter.get("/:id/borrador", requireAuth, requirePermission("crm", "view"), async (c) =>
+  c.json({ borrador: await borradorVigente(createDb(c.env), c.req.param("id")) }),
+);
+
+conversationsRouter.post(
+  "/:id/borrador/:borradorId/descartar",
+  requireAuth,
+  requirePermission("crm", "edit"),
+  async (c) => {
+    const ok = await descartarBorrador(createDb(c.env), {
+      id: c.req.param("borradorId"),
+      conversationId: c.req.param("id"),
+      quien: c.get("userEmail"),
+    });
+    if (!ok) throw conflict("Este borrador ya no está vigente");
+    return c.json({ ok: true });
+  },
+);
+
+// Pedirlo a mano, o reintentar uno que falló.
+conversationsRouter.post("/:id/borrador", requireAuth, requirePermission("crm", "edit"), async (c) => {
+  const db = createDb(c.env);
+  const borradorId = await pedirBorrador(db, c.req.param("id"));
+  if (!borradorId) throw conflict("Bella está apagada o no hay nada para contestar");
+  c.executionCtx.waitUntil(generarBorrador(db, c.env, borradorId));
+  return c.json({ ok: true }, 202);
+});
 
 conversationsRouter.post(
   "/:id/resolver-contacto",
@@ -187,11 +251,11 @@ conversationsRouter.post(
     if (!conv) throw notFound("Conversation");
     const msg = await addContactMessage(db, id, c.req.valid("json").content);
     if (!msg) throw conflict("Mensaje duplicado");
-    await runAutomations(db, c.env, {
-      type: "incoming_message",
+    await procesarMensajeEntrante(db, c.env, {
       conversationId: id,
       contactId: conv.contactId,
       channel: conv.channel,
+      messageId: msg.id,
       text: c.req.valid("json").content,
     });
     return c.json(msg, 201);

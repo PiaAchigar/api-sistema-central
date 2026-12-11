@@ -93,17 +93,18 @@ describe("extractIncomingMessage", () => {
     expect(extractIncomingMessage(payload)).toEqual([]);
   });
 
-  it("devuelve [] para un mensaje que no es de texto", () => {
+  it("un adjunto sale como aviso, con su epígrafe; una reacción se ignora", () => {
     const payload = {
-      entry: [
-        {
-          changes: [
-            { value: { messages: [{ from: "549111", id: "wamid.X", type: "image" }] } },
-          ],
-        },
-      ],
+      entry: [{ changes: [{ value: { messages: [
+        { from: "549111", id: "wamid.1", type: "audio", audio: { id: "x" } },
+        { from: "549111", id: "wamid.2", type: "image", image: { id: "y", caption: "esta mancha" } },
+        { from: "549111", id: "wamid.3", type: "reaction", reaction: { emoji: "👍" } },
+      ] } }] }],
     };
-    expect(extractIncomingMessage(payload)).toEqual([]);
+    const r = extractIncomingMessage(payload);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ waId: "wamid.1", esAdjunto: true, text: expect.stringContaining("Mandó un audio") });
+    expect(r[1]).toMatchObject({ waId: "wamid.2", esAdjunto: true, text: expect.stringContaining("esta mancha") });
   });
 
   it("devuelve [] para un payload que no matchea la forma esperada", () => {

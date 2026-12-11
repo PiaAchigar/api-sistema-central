@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import { nombreCorto } from "../lib/nombre-corto";
 import type { Db } from "../db/client";
 import { users } from "../db/schema";
+import { BELLA_USER_ID } from "./bella.repo";
 
 /** Crea o actualiza la fila local de `users` indexada por auth_id (puente a Supabase Auth). */
 export async function upsertLocalUser(
@@ -63,6 +64,15 @@ export async function listActiveLocalUsers(db: Db) {
     .from(users)
     .where(and(eq(users.isActive, true), isNotNull(users.authId)))
     .orderBy(asc(users.fullName));
+}
+
+/** Bella IA para el selector del Inbox. Va aparte: en el Pipeline no se elige. */
+export async function getBellaUser(db: Db) {
+  const [row] = await db
+    .select({ id: users.id, fullName: users.fullName, email: users.email })
+    .from(users)
+    .where(and(eq(users.id, BELLA_USER_ID), eq(users.isActive, true)));
+  return row ?? null;
 }
 
 /** Cambia el nombre visible. Devuelve false si no hay fila local con ese auth_id. */

@@ -41,7 +41,7 @@ async function executeAction(
     case "reply_text":
       if (event.type === "incoming_message") {
         await sleep(HUMAN_LIKE_REPLY_DELAY_MS);
-        await sendAgentReply(db, env, event.conversationId, String(cfg.text ?? ""));
+        await sendAgentReply(db, env, event.conversationId, String(cfg.text ?? ""), "regla");
       }
       return;
     case "change_deal_stage":
@@ -71,7 +71,7 @@ async function executeAction(
       const match = matchFaq(faqs, event.text);
       if (!match) return { status: "skipped", detail: "reply_faq: sin FAQ coincidente" };
       await sleep(HUMAN_LIKE_REPLY_DELAY_MS);
-      await sendAgentReply(db, env, event.conversationId, match.answer);
+      await sendAgentReply(db, env, event.conversationId, match.answer, "regla");
       return { status: "executed", detail: `reply_faq: ${match.id}` };
     }
   }

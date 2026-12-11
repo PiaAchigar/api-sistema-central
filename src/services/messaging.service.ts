@@ -1,7 +1,7 @@
 // api-sistema-central/src/services/messaging.service.ts
 import type { Db } from "../db/client";
 import type { AppBindings } from "../env";
-import { addAgentMessage, getConversationCore } from "../repositories/conversations.repo";
+import { addAgentMessage, getConversationCore, type OrigenDeMensaje } from "../repositories/conversations.repo";
 import { retryableWhatsAppSend } from "./whatsapp-retry.service";
 
 /** Persiste la respuesta del agente/motor (igual que antes) y, si el canal de
@@ -22,8 +22,9 @@ export async function sendAgentReply(
   env: AppBindings,
   conversationId: string,
   text: string,
+  origin: OrigenDeMensaje = "persona",
 ) {
-  const message = await addAgentMessage(db, conversationId, text);
+  const message = await addAgentMessage(db, conversationId, text, origin);
   const conversation = await getConversationCore(db, conversationId);
   if (!conversation || conversation.channel !== "whatsapp" || !conversation.contactId) {
     return message;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { avisoDeAdjunto } from "../../lib/adjuntos";
 
 const handshakeQuerySchema = z.object({
   "hub.mode": z.literal("subscribe"),
@@ -55,6 +56,8 @@ export async function verifyWhatsAppSignature(
   return timingSafeEqual(toHex(new Uint8Array(sigBuf)), expectedHex);
 }
 
+export type MensajeEntrante = { from: string; waId: string; text: string; esAdjunto?: boolean };
+
 const webhookPayloadSchema = z.object({
   entry: z.array(
     z.object({
@@ -68,6 +71,9 @@ const webhookPayloadSchema = z.object({
                   id: z.string(),
                   type: z.string(),
                   text: z.object({ body: z.string() }).optional(),
+                  image: z.object({ caption: z.string().optional() }).optional(),
+                  video: z.object({ caption: z.string().optional() }).optional(),
+                  document: z.object({ caption: z.string().optional() }).optional(),
                 }),
               )
               .optional(),
@@ -78,23 +84,28 @@ const webhookPayloadSchema = z.object({
   ),
 });
 
-/** Extrae {from, waId, text} de TODOS los mensajes de texto del payload de
- *  Meta — recorre entry[] → changes[] → value.messages[], porque Meta puede
- *  batchear varios mensajes en un solo webhook call. Array vacío si el
- *  payload no tiene la forma esperada, no trae `messages` (ej. un callback de
- *  status/delivery), o ninguno de los mensajes es de tipo texto. */
+/** Extrae TODOS los mensajes del payload de Meta: recorre entry[] → changes[]
+ *  → value.messages[], porque Meta puede batchear varios en un solo webhook
+ *  call. Los audios, fotos y demás adjuntos salen como un aviso ("🎤 Mandó un
+ *  audio…") con `esAdjunto: true`; las reacciones y los avisos del sistema se
+ *  ignoran. Array vacío si el payload no tiene la forma esperada o no trae
+ *  `messages` (ej. un callback de status/delivery). */
 export function extractIncomingMessage(
   payload: unknown,
-): { from: string; waId: string; text: string }[] {
+): MensajeEntrante[] {
   const parsed = webhookPayloadSchema.safeParse(payload);
   if (!parsed.success) return [];
-  const out: { from: string; waId: string; text: string }[] = [];
+  const out: MensajeEntrante[] = [];
   for (const entry of parsed.data.entry) {
     for (const change of entry.changes) {
       for (const msg of change.value.messages ?? []) {
         if (msg.type === "text" && msg.text) {
           out.push({ from: msg.from, waId: msg.id, text: msg.text.body });
+          continue;
         }
+        const epigrafe = (msg.image ?? msg.video ?? msg.document)?.caption;
+        const aviso = avisoDeAdjunto(msg.type, epigrafe);
+        if (aviso) out.push({ from: msg.from, waId: msg.id, text: aviso, esAdjunto: true });
       }
     }
   }

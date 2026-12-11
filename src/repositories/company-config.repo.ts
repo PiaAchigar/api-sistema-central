@@ -47,6 +47,17 @@ export type OpenHourInput = {
   isOpen?: boolean | null;
 };
 
+const openHourFields = {
+  dayOfWeek: openHours.dayOfWeek,
+  openingTime: openHours.openingTime,
+  closingTime: openHours.closingTime,
+  isOpen: openHours.isOpen,
+};
+
+export async function listOpenHours(db: Db) {
+  return db.select(openHourFields).from(openHours).orderBy(openHours.dayOfWeek);
+}
+
 /** Upsert por día de la semana (0=domingo … 6=sábado). */
 export async function upsertOpenHours(db: Db, days: OpenHourInput[]) {
   for (const d of days) {
@@ -64,13 +75,5 @@ export async function upsertOpenHours(db: Db, days: OpenHourInput[]) {
       await db.insert(openHours).values({ dayOfWeek: d.dayOfWeek, ...values });
     }
   }
-  return db
-    .select({
-      dayOfWeek: openHours.dayOfWeek,
-      openingTime: openHours.openingTime,
-      closingTime: openHours.closingTime,
-      isOpen: openHours.isOpen,
-    })
-    .from(openHours)
-    .orderBy(openHours.dayOfWeek);
+  return listOpenHours(db);
 }
