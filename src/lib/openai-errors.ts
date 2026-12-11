@@ -20,6 +20,14 @@ export type ErrorOpenAI = {
   detalle?: string;
 };
 
+/** Error de OpenAI con su código, para saber después si fue falta de crédito. */
+export class OpenAIError extends Error {
+  constructor(message: string, readonly codigo: string) {
+    super(message);
+    this.name = "OpenAIError";
+  }
+}
+
 const MENSAJES: Record<string, { mensaje: string; esFaltaDeCredito: boolean }> = {
   insufficient_quota: {
     mensaje:

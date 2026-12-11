@@ -225,6 +225,17 @@ export const bellaConfig = pgTable("bella_config", {
   updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 });
 
+/** 1.75.0 — Una sola fila. Si OpenAI rechaza los pedidos, y el saldo que cargó Laura. */
+export const aiAccountStatus = pgTable("ai_account_status", {
+  id: integer("id").primaryKey().default(1),
+  blockedReason: varchar("blocked_reason", { length: 20 }).$type<"sin_credito" | "clave_invalida">(),
+  blockedAt: timestamp("blocked_at"),
+  balanceUsd: decimal("balance_usd", { precision: 10, scale: 2 }),
+  balanceSetAt: timestamp("balance_set_at"),
+  balanceExpiresOn: date("balance_expires_on"),
+  updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
+});
+
 /** 1.74.0 — Respuestas que propone Bella. La clienta no ve nada hasta que alguien envía. */
 export const bellaDrafts = pgTable("bella_drafts", {
   id: id(),

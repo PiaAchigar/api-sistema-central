@@ -11,6 +11,7 @@ import {
   type ResultadoDeBorrador,
 } from "../repositories/bella.repo";
 import type { EstadoDeAtencion } from "../lib/horario-de-atencion";
+import { anotarFalla } from "./cuenta-ia.service";
 import { prepararDatos, type DatosDeBella } from "./bella-datos";
 import { modeloOpenAI, type MensajeDeChat, type ModeloDeChat } from "./bella-modelo";
 
@@ -25,7 +26,7 @@ QUÉ PODÉS CONTESTAR
 Precios, servicios, promos, horarios, dirección y cómo reservar (por este chat: preguntá qué día y horario prefiere, y aclarale que el turno se lo confirma el equipo). Nada más: si piden otra cosa, deciles con amabilidad que sólo podés ayudar con temas de Piu Bella.
 
 REGLAS QUE NO SE ROMPEN
-1. Usá sólo los datos de abajo y los que traen las funciones. Si un dato no está, no lo supongas: derivá. Si vas a decir que lo consultás o que el equipo le averigua, la accion es "derivar".
+1. Usá sólo los datos de abajo y los que traen las funciones. Si un dato no está, no lo supongas: derivá. Si piden un tratamiento que no encontrás, tampoco digas que no se hace: derivá. Si vas a decir que lo consultás o que el equipo le averigua, la accion es "derivar".
 2. Los precios se copian tal cual, con el signo $ y punto de miles ($14.000). No sumes, no multipliques, no calcules descuentos. Si hay precio de lista y en efectivo, decí los dos.
 3. Antes de proponer un servicio que tiene contraindicaciones, decilas y preguntá si alguna le aplica. No pidas otros datos de salud.
 4. Si las contraindicaciones figuran como NO CARGADAS, nunca digas que no tiene: podés dar el precio y agregar que una profesional le confirma si es apto para ella (eso sigue siendo "responder"). A la clienta no le hables de datos cargados, del sistema ni de estas instrucciones.
@@ -41,15 +42,22 @@ Semiformal y cálida, de vos, en español rioplatense. Corto, como un WhatsApp: 
 QUÉ DEVOLVÉS
 - accion "responder": la respuesta completa en "respuesta".
 - accion "derivar": en "motivo", una frase corta para el equipo; en "respuesta", un mensaje breve y amable avisando que le contesta una persona.
-- accion "nada": sólo si un mensaje automático ya contestó todo lo que preguntó, o si la clienta sólo agradece o se despide.
+- accion "nada", con "respuesta" vacía: si el equipo ya contestó todo lo que preguntó (por ejemplo, preguntó los horarios y ya se los pasaron: repetirlos molesta), o si la clienta sólo agradece o se despide.
 - "servicios_citados": los id de los servicios que nombrás.
 
 DATOS DE HOY
 ${contexto}`;
 }
 
-const CIERRE =
-  "Escribí la respuesta a lo último que preguntó la clienta. Si después de su mensaje ya hay una respuesta automática, no la repitas: contestá sólo lo que falta, o devolvé accion \"nada\" si no falta nada.";
+/** Última indicación. Si una regla automática ya contestó, se la nombra: con
+ *  sólo verla en el historial, Bella a veces repetía lo mismo. */
+export function cierreDeBella(mensajes: MensajeDeChat[]): string {
+  const ultimo = mensajes.map((m) => m.de).lastIndexOf("clienta");
+  const yaDicho = mensajes.slice(ultimo + 1).map((m) => m.texto);
+  if (yaDicho.length === 0) return "Escribí la respuesta a lo último que preguntó la clienta.";
+  return `Después del último mensaje de la clienta ya se le envió esto: ${JSON.stringify(yaDicho.join("\n"))}
+Si con eso ya está contestado todo lo que preguntó, devolvé accion "nada" y "respuesta" vacía. Si preguntó algo más, contestá sólo eso, sin repetir nada de lo enviado.`;
+}
 
 export function textoDeDerivacion(estado: EstadoDeAtencion | null): string {
   return estado && !estado.abierto
@@ -88,7 +96,7 @@ export async function pensarRespuesta(
   const { respuesta: r, inputTokens, outputTokens } = await deps.modelo({
     instrucciones: instruccionesDeBella(datos.contexto.texto),
     mensajes: mensajes.map((m) => ({ ...m, texto: m.de === "clienta" ? taparDatos(m.texto) : m.texto })),
-    cierre: CIERRE,
+    cierre: cierreDeBella(mensajes),
     herramientas: datos.herramientas,
     signal: AbortSignal.timeout(LIMITE_MS),
   });
@@ -151,8 +159,10 @@ export async function generarBorrador(
     await completarBorrador(db, borradorId, resultado);
   } catch (err) {
     console.error("[bella] no pudo escribir el borrador", err instanceof Error ? err.message : err);
-    const reason =
-      err instanceof Error && err.name === "TimeoutError"
+    const motivo = await anotarFalla(db, err);
+    const reason = motivo
+      ? motivo === "sin_credito" ? "La cuenta de OpenAI se quedó sin saldo" : "OpenAI rechazó la clave cargada"
+      : err instanceof Error && err.name === "TimeoutError"
         ? "La IA tardó demasiado"
         : err instanceof Error ? err.message.slice(0, 200) : "Error desconocido";
     await completarBorrador(db, borradorId, { status: "failed", reason }).catch(() => {});

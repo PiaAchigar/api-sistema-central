@@ -6,6 +6,7 @@ import { whatsappWebhookRouter } from "./routes/webhooks/whatsapp";
 import { requireAuth, requirePermission } from "./middleware/auth";
 import { createDb } from "./db/client";
 import { drenarPendientes, recalculateEmbeddingsWorker } from "./workers/embedding-calculator";
+import { revisarCuenta } from "./services/cuenta-ia.service";
 import { processMessageQueue } from "./workers/queue-processor";
 import { cleanupOldBuckets } from "./services/rate-limiter.service";
 import { trainingSubscriptionsRepository } from "./repositories/trainingSubscriptionsRepository";
@@ -146,6 +147,11 @@ export default {
           .catch((err) => {
             console.error("[embedding-calculator] cron falló:", err);
           }),
+      );
+      ctx.waitUntil(
+        revisarCuenta(db, env as unknown as AppBindings).catch((err) => {
+          console.error("[cuenta-ia] cron falló:", err);
+        }),
       );
       return;
     }

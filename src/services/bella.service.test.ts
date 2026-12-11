@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import * as schema from "../db/schema";
 import type { Db } from "../db/client";
 import type { AppBindings } from "../env";
+import { OpenAIError } from "../lib/openai-errors";
 import {
   abrirBorrador,
   BELLA_USER_ID,
@@ -17,7 +18,7 @@ import { addAgentMessage, addContactMessage, listConversations } from "../reposi
 import { fusionarConversacion } from "../repositories/contact-merge.repo";
 import type { DatosDeBella } from "./bella-datos";
 import type { ModeloDeChat, RespuestaDeBella } from "./bella-modelo";
-import { generarBorrador, pensarRespuesta, type DependenciasDeBella } from "./bella.service";
+import { cierreDeBella, generarBorrador, pensarRespuesta, type DependenciasDeBella } from "./bella.service";
 import { avisarFueraDeHorario } from "./fuera-de-horario.service";
 import { pedirBorrador } from "./mensaje-entrante.service";
 
@@ -238,5 +239,40 @@ describe("aviso fuera de horario", () => {
     await pg`UPDATE conversations SET after_hours_sent_at = NULL WHERE id = ${c}`;
     await updateBellaConfig(db, { afterHoursEnabled: false });
     expect(await avisarFueraDeHorario(db, env, p, cerrado())).toBe(false);
+  });
+});
+
+describe("cierreDeBella", () => {
+  it("sin respuesta previa, sólo pide contestar", () => {
+    expect(cierreDeBella([{ de: "equipo", texto: "¡Hola!" }, { de: "clienta", texto: "horarios?" }])).not.toContain("ya se le envió");
+  });
+  it("nombra lo que se mandó después del último mensaje, y sólo eso", () => {
+    const c = cierreDeBella([
+      { de: "equipo", texto: "viejo" },
+      { de: "clienta", texto: "horarios?" },
+      { de: "equipo", texto: "De 8 a 21" },
+    ]);
+    expect(c).toContain("De 8 a 21");
+    expect(c).not.toContain("viejo");
+  });
+});
+
+describe("cuenta de OpenAI sin saldo", () => {
+  it("el borrador queda fallado con un motivo claro y se prende la alerta", async () => {
+    const [previa] = await pg`SELECT blocked_reason, blocked_at FROM ai_account_status`;
+    const [ct] = await pg`INSERT INTO contacts (id, name) VALUES (gen_random_uuid(), ${`${QA}SALDO`}) RETURNING id`;
+    const [cv] = await pg`INSERT INTO conversations (id, contact_id, channel) VALUES (gen_random_uuid(), ${ct!.id}, 'whatsapp') RETURNING id`;
+    const [m] = await pg`INSERT INTO messages (id, conversation_id, sender_type, content, created_at) VALUES (gen_random_uuid(), ${cv!.id}, 'contact', 'precio?', now()) RETURNING id`;
+    const id = (await abrirBorrador(db, cv!.id, m!.id))!;
+    await generarBorrador(db, env, id, {
+      preparar: async () => ({ contexto: { texto: "", estado: null }, herramientas: [], consultados: { importes: [], servicios: [] } }),
+      modelo: () => Promise.reject(new OpenAIError("sin crédito", "insufficient_quota")),
+      nombreDelModelo: "x",
+    });
+    const [b] = await pg`SELECT status, reason FROM bella_drafts WHERE id = ${id}`;
+    const [c] = await pg`SELECT blocked_reason FROM ai_account_status`;
+    await pg`UPDATE ai_account_status SET ${pg(previa!)}`;
+    expect(b).toMatchObject({ status: "failed", reason: "La cuenta de OpenAI se quedó sin saldo" });
+    expect(c!.blocked_reason).toBe("sin_credito");
   });
 });

@@ -38,3 +38,9 @@ export const validateApiKeySchema = z.object({
   model: z.string().min(1, "model es requerido"),
 });
 export type ValidateApiKeyBody = z.infer<typeof validateApiKeySchema>;
+
+/** Saldo que se lee en la página de OpenAI. null = no llevar la cuenta. */
+export const saldoSchema = z.object({
+  saldo: z.number().min(0, "El saldo no puede ser negativo").max(100_000).nullable(),
+  vence: z.string().date("Fecha inválida").nullable(),
+});

@@ -14,11 +14,13 @@ import {
 } from "../repositories/ai-credentials.repo";
 import { getEmbeddingsStatus } from "../repositories/embeddings-status.repo";
 import { createDb } from "../db/client";
+import { anotarSaldo, estadoDeLaCuenta, quitarBloqueo, revisarCuenta } from "../services/cuenta-ia.service";
 import { encrypt } from "../services/crypto.service";
 import { mapearErrorOpenAI } from "../lib/openai-errors";
 import { EMBEDDING_DIMENSIONS } from "../lib/embedding";
 import {
   createCredentialSchema,
+  saldoSchema,
   validateApiKeySchema,
   type AIProvider,
 } from "./ai-config.schema";
@@ -154,6 +156,11 @@ aiConfigRouter.post("/credentials", requireAuth, requirePermission("crm-config",
     encryptedApiKey,
     model: parsed.data.model,
   });
+  // Clave nueva, quizás otra cuenta: el saldo y el corte anotados ya no valen.
+  if (parsed.data.provider === "openai") {
+    await quitarBloqueo(db);
+    await anotarSaldo(db, null, null);
+  }
   return c.json(toResponse(row), 201);
 });
 
@@ -197,5 +204,27 @@ aiConfigRouter.get(
     return c.json(await getEmbeddingsStatus(db));
   },
 );
+
+// Alerta de saldo de OpenAI. Lectura para todo el que ve el CRM: si se corta,
+// a todos les deja de andar Bella.
+aiConfigRouter.get("/cuenta", requireAuth, requirePermission("crm", "view"), async (c) =>
+  c.json(await estadoDeLaCuenta(createDb(c.env))),
+);
+
+// Anota el saldo que Laura ve en OpenAI. `saldo: null` apaga esos avisos.
+aiConfigRouter.put("/cuenta/saldo", requireAuth, requirePermission("crm-config", "manage"), async (c) => {
+  const parsed = saldoSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? "Datos inválidos");
+  const db = createDb(c.env);
+  await anotarSaldo(db, parsed.data.saldo, parsed.data.vence);
+  return c.json(await estadoDeLaCuenta(db));
+});
+
+// "Ya cargué saldo": prueba en el momento, sin esperar a la revisión de cada hora.
+aiConfigRouter.post("/cuenta/revisar", requireAuth, requirePermission("crm-config", "manage"), async (c) => {
+  const db = createDb(c.env);
+  await revisarCuenta(db, c.env);
+  return c.json(await estadoDeLaCuenta(db));
+});
 
 export { aiConfigRouter };

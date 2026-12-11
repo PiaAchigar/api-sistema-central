@@ -1,4 +1,4 @@
-import { mapearErrorOpenAI } from "../lib/openai-errors";
+import { mapearErrorOpenAI, OpenAIError } from "../lib/openai-errors";
 
 /** Lo único que Bella sabe del proveedor de IA. Cambiarlo es escribir otra
  *  función con esta firma. */
@@ -94,7 +94,7 @@ export function modeloOpenAI(apiKey: string, model: string): ModeloDeChat {
       });
       if (!res.ok) {
         const info = mapearErrorOpenAI(res.status, await res.json().catch(() => null));
-        throw new Error(info.mensaje);
+        throw new OpenAIError(info.mensaje, info.codigo);
       }
       const data = (await res.json()) as RespuestaHttp;
       inputTokens += data.usage?.input_tokens ?? 0;

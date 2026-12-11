@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import { badRequest } from "../../lib/errors";
 import { generateEmbedding, getActiveCredential } from "../../lib/embedding";
 import { createDb } from "../../db/client";
+import { anotarFalla } from "../../services/cuenta-ia.service";
 import { searchTreatments } from "../../repositories/treatments.repo";
 import type { AppBindings, Variables } from "../../env";
 import { z } from "zod";
@@ -70,9 +71,8 @@ treatmentSearchRouter.post("/", async (c) => {
 
   const { query, limit, similarityThreshold } = parsed.data;
 
+  const db = createDb(c.env);
   try {
-    const db = createDb(c.env);
-
     // Obtener credencial activa de OpenAI
     const credential = await getActiveCredential(
       db,
@@ -101,6 +101,7 @@ treatmentSearchRouter.post("/", async (c) => {
     return c.json(results);
   } catch (err) {
     console.error("[treatments-search] Error:", err);
+    await anotarFalla(db, err);
 
     if (err instanceof Error && err.message.includes("Embedding")) {
       return c.json({ error: err.message }, 400);
