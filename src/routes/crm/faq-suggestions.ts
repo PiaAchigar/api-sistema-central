@@ -18,7 +18,11 @@ faqSuggestionsRouter.post(
   "/:id/agregar",
   requireAuth,
   requirePermission("crm-config", "manage"),
-  zValidator("json", z.object({ question: z.string().trim().min(1).max(255), answer: z.string().trim().min(1) })),
+  zValidator("json", z.object({
+    question: z.string().trim().min(1).max(255),
+    answer: z.string().trim().min(1),
+    keywords: z.array(z.string().trim().min(1)).default([]),
+  })),
   async (c) => {
     const faq = await agregarSugerencia(createDb(c.env), c.req.param("id"), c.req.valid("json"));
     if (!faq) throw conflict("Esta sugerencia ya se agregó o se descartó");

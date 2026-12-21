@@ -96,8 +96,8 @@ describe("FAQs sugeridas por Bella", () => {
 
   it("agregar crea la FAQ activa y saca la sugerencia de la lista, una sola vez", async () => {
     const id = (await anotarSugerencia(db, { pregunta: `${QA} aceptan tarjeta?`, respuesta: "Sí" }, embed(3)))!;
-    const faq = await agregarSugerencia(db, id, { question: `${QA} ¿Aceptan tarjeta?`, answer: "Sí, todas." });
-    expect(faq).toMatchObject({ question: `${QA} ¿Aceptan tarjeta?`, answer: "Sí, todas.", isActive: true });
+    const faq = await agregarSugerencia(db, id, { question: `${QA} ¿Aceptan tarjeta?`, answer: "Sí, todas.", keywords: ["tarjeta"] });
+    expect(faq).toMatchObject({ question: `${QA} ¿Aceptan tarjeta?`, answer: "Sí, todas.", keywords: ["tarjeta"], isActive: true });
     const [s] = await db.select().from(faqSuggestions).where(eq(faqSuggestions.id, id));
     expect(s).toMatchObject({ status: "added", faqId: faq!.id });
     expect(await agregarSugerencia(db, id, { question: "x", answer: "y" })).toBeNull();

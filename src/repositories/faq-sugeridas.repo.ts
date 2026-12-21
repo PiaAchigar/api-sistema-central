@@ -102,7 +102,11 @@ export async function descartarSugerencia(db: Db, id: string): Promise<boolean> 
 }
 
 /** Crea la FAQ activa y marca la sugerencia. null si ya no estaba pendiente. */
-export async function agregarSugerencia(db: Db, id: string, faq: { question: string; answer: string }) {
+export async function agregarSugerencia(
+  db: Db,
+  id: string,
+  faq: { question: string; answer: string; keywords?: string[] },
+) {
   return db.transaction(async (tx) => {
     const [tomada] = await tx
       .update(faqSuggestions)
@@ -112,7 +116,7 @@ export async function agregarSugerencia(db: Db, id: string, faq: { question: str
     if (!tomada) return null;
     const [nueva] = await tx
       .insert(automationFaqs)
-      .values({ question: faq.question, answer: faq.answer, keywords: [], isActive: true })
+      .values({ question: faq.question, answer: faq.answer, keywords: faq.keywords ?? [], isActive: true })
       .returning();
     await tx.update(faqSuggestions).set({ faqId: nueva!.id }).where(eq(faqSuggestions.id, id));
     return nueva!;
