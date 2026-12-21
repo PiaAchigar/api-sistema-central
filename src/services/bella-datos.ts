@@ -39,7 +39,7 @@ const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 
 /** Dos semanas con su fecha, para que no tenga que calcular qué día cae "el martes". */
 function proximosDias(ahora: Date): string {
-  return Array.from({ length: 14 }, (_, i) => {
+  return Array.from({ length: 21 }, (_, i) => {
     const f = utcToLocalDateString(new Date(ahora.getTime() + i * 86_400_000));
     return `${DIAS_CORTOS[dayOfWeek(f)]} ${f}`;
   }).join(", ");
