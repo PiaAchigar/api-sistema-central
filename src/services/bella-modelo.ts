@@ -17,6 +17,8 @@ export type RespuestaDeBella = {
   respuesta: string;
   motivo: string;
   servicios_citados: string[];
+  /** Derivó porque no tenía el dato: cuenta para sugerir FAQs. */
+  falta_dato?: boolean;
 };
 
 export type PedidoAlModelo = {
@@ -39,12 +41,13 @@ export type ModeloDeChat = (pedido: PedidoAlModelo) => Promise<ResultadoDelModel
 const ESQUEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["accion", "respuesta", "motivo", "servicios_citados"],
+  required: ["accion", "respuesta", "motivo", "servicios_citados", "falta_dato"],
   properties: {
     accion: { type: "string", enum: ["responder", "derivar", "nada"] },
     respuesta: { type: "string", description: "El mensaje para la clienta. Vacío si no hay." },
     motivo: { type: "string", description: "Si derivás, por qué, en una frase corta para el equipo. Si no, vacío." },
     servicios_citados: { type: "array", items: { type: "string" }, description: "id de los servicios que nombrás" },
+    falta_dato: { type: "boolean", description: "true sólo si derivás porque no tenés el dato o no encontrás el servicio. false por salud, quejas, pagos, turnos o si pide una persona." },
   },
 };
 

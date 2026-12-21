@@ -91,6 +91,14 @@ describe("qué contesta Bella", () => {
     expect(modelo).not.toHaveBeenCalled();
     expect(r).toMatchObject({ needsHuman: true, content: expect.stringContaining("mañana a partir de las 8") });
   });
+  it("marca la derivación por falta de dato sólo cuando la IA lo dice", async () => {
+    const falta = await pensarRespuesta(db, clienta("hacen peeling?"), que({ accion: "derivar", respuesta: "Te contesta el equipo", motivo: "No está el servicio", falta_dato: true }).deps);
+    expect(falta).toMatchObject({ needsHuman: true, missingInfo: true });
+    const salud = await pensarRespuesta(db, clienta("estoy embarazada"), que({ accion: "derivar", respuesta: "Te contesta el equipo", motivo: "Embarazo", falta_dato: false }).deps);
+    expect(salud).toMatchObject({ needsHuman: true, missingInfo: false });
+    const responde = await pensarRespuesta(db, clienta("hola"), que({ respuesta: "¡Hola!", falta_dato: true }).deps);
+    expect(responde).toMatchObject({ needsHuman: false, missingInfo: false });
+  });
   it("un audio deriva sin llamar a la IA", async () => {
     const { modelo, deps } = que({});
     const r = await pensarRespuesta(db, clienta("🎤 Mandó un audio (el CRM todavía no lo puede mostrar)"), deps);

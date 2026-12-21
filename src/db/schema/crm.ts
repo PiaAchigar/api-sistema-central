@@ -252,6 +252,8 @@ export const bellaDrafts = pgTable("bella_drafts", {
   inputTokens: integer("input_tokens"),
   outputTokens: integer("output_tokens"),
   sentMessageId: uuid("sent_message_id"),
+  /** La IA derivó porque no tenía el dato (1.76.0): cuenta para sugerir FAQs. */
+  missingInfo: boolean("missing_info").notNull().default(false),
   resolvedBy: varchar("resolved_by", { length: 255 }),
   resolvedAt: timestamp("resolved_at"),
   createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
@@ -316,6 +318,22 @@ export const automationFaqs = pgTable("automation_faqs", {
   isActive: boolean("is_active"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+});
+
+// Migración 1.76.0. Preguntas que Bella no supo contestar o que una persona le
+// corrigió, agrupadas. La columna `embedding vector(1536)` existe pero no se
+// mapea: se lee y escribe con SQL (faq-sugeridas.repo.ts).
+export const faqSuggestions = pgTable("faq_suggestions", {
+  id: id(),
+  question: text("question").notNull(),
+  questionKey: text("question_key").notNull(),
+  answer: text("answer").notNull(),
+  timesAsked: integer("times_asked").notNull().default(1),
+  lastAskedAt: timestamp("last_asked_at").notNull().$defaultFn(() => new Date()),
+  status: varchar("status", { length: 20 }).notNull().default("pending"), // pending | added | dismissed
+  faqId: uuid("faq_id"),
+  createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
+  updatedAt: timestamp("updated_at").notNull().$defaultFn(() => new Date()),
 });
 
 // Migración 1.21.0 (whatsapp-reliability.sql). Auditoría de cada intento de

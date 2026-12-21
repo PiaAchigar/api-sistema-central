@@ -21,6 +21,8 @@ import { resolverConversacion } from "../../repositories/contact-links.repo";
 import { decodeMessageCursor } from "../../lib/message-cursor";
 import { checkRateLimit } from "../../services/rate-limiter.service";
 import { generarBorrador } from "../../services/bella.service";
+import { sugerirFaq, sugerirFaqDeBorrador } from "../../services/faq-sugeridas.service";
+import { candidataDeRespuestaManual } from "../../repositories/faq-sugeridas.repo";
 import { pedirBorrador, procesarMensajeEntrante } from "../../services/mensaje-entrante.service";
 import {
   anotarMensajeEnviado,
@@ -121,8 +123,13 @@ conversationsRouter.post(
     const { content, draftId } = c.req.valid("json");
     if (!draftId) {
       // Contestó una persona por su cuenta: lo que Bella tenía escrito ya no va.
+      // Si Bella lo había derivado por no tener el dato, la pregunta se anota
+      // como FAQ sugerida con lo que contestó la persona.
+      const pregunta = await candidataDeRespuestaManual(db, id);
       await vencerBorradores(db, id);
-      return c.json(await sendAgentReply(db, c.env, id, content), 201);
+      const enviado = await sendAgentReply(db, c.env, id, content);
+      if (pregunta) c.executionCtx.waitUntil(sugerirFaq(db, c.env, { pregunta, respuesta: content }));
+      return c.json(enviado, 201);
     }
     const quien = c.get("userEmail");
     if (!(await tomarBorrador(db, { id: draftId, conversationId: id, texto: content, quien }))) {
@@ -136,6 +143,7 @@ conversationsRouter.post(
       throw err;
     }
     await anotarMensajeEnviado(db, draftId, msg.id);
+    c.executionCtx.waitUntil(sugerirFaqDeBorrador(db, c.env, draftId));
     return c.json(msg, 201);
   },
 );

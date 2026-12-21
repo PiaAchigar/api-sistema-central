@@ -129,6 +129,7 @@ export async function pensarRespuesta(
   return {
     status: "pending",
     needsHuman: derivar,
+    missingInfo: derivar && (r.falta_dato ?? false),
     reason: derivar ? r.motivo.trim() || "Bella no tiene la información" : null,
     content: conTurnos || null,
     warnings: [...(ofreceTurnos ? datos.turnos!.avisos : []), ...revision.avisos],

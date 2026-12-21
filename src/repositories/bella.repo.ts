@@ -99,6 +99,7 @@ export type ResultadoDeBorrador = {
   status: "pending" | "failed" | "expired";
   content?: string | null;
   needsHuman?: boolean;
+  missingInfo?: boolean;
   reason?: string | null;
   warnings?: string[];
   sources?: unknown;
