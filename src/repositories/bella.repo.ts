@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { bellaConfig, bellaDrafts, contacts, conversations, messages } from "../db/schema";
+import type { ReservaPropuesta } from "../lib/turnos-de-bella";
 
 /** Fila fija de `users` (1.74.0). No tiene auth_id: no puede iniciar sesión. */
 export const BELLA_USER_ID = "be11a000-0000-4000-8000-000000000001";
@@ -75,7 +76,8 @@ export async function abrirBorrador(
       await tx
         .update(bellaDrafts)
         .set({
-          status: "generating", content: null, needsHuman: false, reason: null, warnings: [],
+          status: "generating", content: null, needsHuman: false, missingInfo: false, reason: null, warnings: [],
+          reservation: null, appointmentId: null,
           resolvedBy: null, resolvedAt: null, createdAt: ahora, updatedAt: ahora,
         })
         .where(eq(bellaDrafts.id, yaEsta.id));
@@ -101,6 +103,8 @@ export type ResultadoDeBorrador = {
   needsHuman?: boolean;
   missingInfo?: boolean;
   reason?: string | null;
+  /** La reserva que se crea al enviar (1.77.0). */
+  reservation?: ReservaPropuesta | null;
   warnings?: string[];
   sources?: unknown;
   model?: string | null;
@@ -138,6 +142,7 @@ export async function borradorVigente(db: Db, conversationId: string) {
       needsHuman: bellaDrafts.needsHuman,
       reason: bellaDrafts.reason,
       warnings: bellaDrafts.warnings,
+      reservation: bellaDrafts.reservation,
     })
     .from(bellaDrafts)
     .where(
@@ -213,6 +218,16 @@ export async function nombreDelContacto(db: Db, conversationId: string): Promise
     .where(eq(conversations.id, conversationId))
     .limit(1);
   return row?.nombre ?? null;
+}
+
+/** La conversación del borrador, con su contacto: `proponer_reserva` la necesita. */
+export async function conversacionDeBella(db: Db, conversationId: string) {
+  const [row] = await db
+    .select({ id: conversations.id, contactId: conversations.contactId })
+    .from(conversations)
+    .where(eq(conversations.id, conversationId))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Los últimos mensajes, del más viejo al más nuevo. */

@@ -97,6 +97,16 @@ export function completarTurnos(texto: string, bloques: string[]): string | null
   return falta ? null : out.trim();
 }
 
+/** Pone `valor` donde la IA dejó {marca}. null si está la marca y no hay valor. */
+export function completarMarca(texto: string, marca: "reserva" | "turno_perdido", valor: string | null): string | null {
+  const re = new RegExp(`\\{\\s*${marca}\\s*\\}`, "gi");
+  if (!re.test(texto)) return texto;
+  return valor === null ? null : texto.replace(re, valor);
+}
+
+export const tieneMarca = (texto: string, marca: "reserva" | "turno_perdido") =>
+  new RegExp(`\\{\\s*${marca}\\s*\\}`, "i").test(texto);
+
 /** Horas escritas como hora: "11:30", "a las 11", "desde las 9". */
 const HORA_ESCRITA = /\b([01]?\d|2[0-3]):([0-5]\d)\b|\blas? ([01]?\d|2[0-3])\b(?![:/.]\d)/gi;
 

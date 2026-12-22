@@ -73,6 +73,12 @@ const que = (r: Partial<RespuestaDeBella>) => {
   return { modelo, deps };
 };
 
+const RESERVA = {
+  serviceId: "s1", serviceName: "Botox", providerId: "p1", providerName: "Tamara",
+  start: "2027-01-04T12:00:00.000Z", durationMinutes: 60, nombreYApellido: null,
+  etiqueta: "Botox · Lunes 4/1 9:00 · Tamara", frase: "botox el lunes 4/1 a las 9:00 con Tamara",
+};
+
 describe("qué contesta Bella", () => {
   const clienta = (texto: string) => [{ de: "clienta" as const, texto }];
 
@@ -125,6 +131,46 @@ describe("qué contesta Bella", () => {
     const r = await pensarRespuesta(db, clienta("puede ser a las 10?"), que({ accion: "derivar", respuesta: "El equipo te confirma el turno de las 10:00" }).deps);
     expect(r).toMatchObject({ needsHuman: true, content: expect.stringContaining("10:00") });
   });
+  it("con {reserva} el borrador trae la reservation y la frase en el texto", async () => {
+    const { deps } = que({ respuesta: "¡Listo! Te reservé {reserva}. Se guarda por 24 horas y el equipo te lo confirma por acá 😊" });
+    const r = await pensarRespuesta(db, clienta("el lunes a las 9"), { ...deps, preparar: async () => ({ ...datos(), reserva: { valor: RESERVA } }) });
+    expect(r).toMatchObject({
+      needsHuman: false,
+      content: "¡Listo! Te reservé botox el lunes 4/1 a las 9:00 con Tamara. Se guarda por 24 horas y el equipo te lo confirma por acá 😊",
+      reservation: RESERVA,
+    });
+  });
+  it("{reserva} sin propuesta deriva sin texto", async () => {
+    const r = await pensarRespuesta(db, clienta("el lunes a las 9"), que({ respuesta: "Te reservé {reserva}" }).deps);
+    expect(r).toMatchObject({ needsHuman: true, content: null });
+    expect(r.reservation ?? null).toBeNull();
+  });
+  it("propuesta sin {reserva} no guarda reservation", async () => {
+    const { deps } = que({ respuesta: "¿Me confirmás el día?" });
+    const r = await pensarRespuesta(db, clienta("el lunes"), { ...deps, preparar: async () => ({ ...datos(), reserva: { valor: RESERVA } }) });
+    expect(r).toMatchObject({ needsHuman: false, content: "¿Me confirmás el día?" });
+    expect(r.reservation ?? null).toBeNull();
+  });
+  it("con turnoPerdido escribe la disculpa con el turno perdido, avisa el choque y no deja la reservation", async () => {
+    const { modelo, deps } = que({ respuesta: "¡Uy, perdón! El turno de {turno_perdido} se acaba de ocupar. Te paso lo que tengo libre:\n{turnos}\n¿Cuál te queda mejor?" });
+    const preparar = async () => ({
+      ...datos(),
+      turnos: { bloques: ["• Martes 5/1 con Tamara: 10:00"], avisos: ["Revisá la Agenda"] },
+      reserva: { valor: RESERVA },
+    });
+    const r = await pensarRespuesta(db, clienta("el lunes a las 9"), { ...deps, preparar }, { turnoPerdido: RESERVA.frase });
+    expect(modelo.mock.calls[0]![0].cierre).toContain("{turno_perdido}");
+    expect(r).toMatchObject({
+      needsHuman: false,
+      content: "¡Uy, perdón! El turno de botox el lunes 4/1 a las 9:00 con Tamara se acaba de ocupar. Te paso lo que tengo libre:\n• Martes 5/1 con Tamara: 10:00\n¿Cuál te queda mejor?",
+    });
+    expect(r.warnings).toContain("Ese horario se ocupó recién: Bella armó otro borrador con disculpas.");
+    expect(r.reservation ?? null).toBeNull();
+  });
+  it("con turnoPerdido y sin {turno_perdido} deriva", async () => {
+    const r = await pensarRespuesta(db, clienta("el lunes a las 9"), que({ respuesta: "Perdón, se ocupó." }).deps, { turnoPerdido: RESERVA.frase });
+    expect(r).toMatchObject({ needsHuman: true, content: null });
+  });
   it("a la IA no le llegan el teléfono ni el DNI", async () => {
     const { modelo, deps } = que({ respuesta: "ok" });
     await pensarRespuesta(db, clienta("soy ana 1144490001 dni 30123456, precio?"), deps);
@@ -139,6 +185,20 @@ describe("el borrador en la base", () => {
     await generarBorrador(db, env, b!, que({ respuesta: "Sale $14.000" }).deps);
     expect(await borradorVigente(db, c)).toMatchObject({ id: b, status: "pending", content: "¡Hola! ¿Cómo estás?\nSale $14.000" });
     expect((await listConversations(db, {})).find((x) => x.id === c)?.bella).toBe("borrador");
+  });
+  it("guarda la reserva propuesta, le pasa la conversación a Bella, y al rehacerlo se limpia", async () => {
+    const c = await conv("R");
+    const msg = await escribe(c, "el lunes a las 9");
+    const b = await abrirBorrador(db, c, msg);
+    const { deps } = que({ respuesta: "Te reservé {reserva}" });
+    const preparar = vi.fn<DependenciasDeBella["preparar"]>(async () => ({ ...datos(), reserva: { valor: RESERVA } }));
+    await generarBorrador(db, env, b!, { ...deps, preparar });
+    expect(preparar.mock.calls[0]![1]).toMatchObject({ id: c, contactId: expect.any(String) });
+    expect(await borradorVigente(db, c)).toMatchObject({ id: b, reservation: RESERVA });
+    await descartarBorrador(db, { id: b!, conversationId: c, quien: null });
+    expect(await abrirBorrador(db, c, msg, { deNuevo: true })).toBe(b);
+    const [fila] = await pg`SELECT reservation, appointment_id FROM bella_drafts WHERE id = ${b!}`;
+    expect(fila).toEqual({ reservation: null, appointment_id: null });
   });
   it("saluda por el nombre la primera vez, no repite, y el nombre no viaja a la IA", async () => {
     const c = await conv("Gonzalez Laura");
