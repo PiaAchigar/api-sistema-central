@@ -18,7 +18,7 @@ const DIAS_DE_BUSQUEDA = 30;
 /** Lo más lejos que se puede pedir. */
 const HORIZONTE = 90;
 /** Un turno para dentro de media hora no llega a confirmarse por chat. */
-const ANTICIPACION_MIN = 120;
+export const ANTICIPACION_MIN = 120;
 
 /** Lo que se va juntando en una respuesta. `bloques[0]` reemplaza a {turnos}. */
 export type TurnosParaBella = { bloques: string[]; avisos: string[] };
@@ -37,6 +37,25 @@ async function duracionDeDepilacion(db: Db, pedidas: string[], sexo: Sexo) {
   const [filas, config] = await Promise.all([obtenerZonasActivasPorId(db, ids), leerConfig(db)]);
   const paraCotizar = [...filas.values()].map((z) => ({ id: z.id, nombre: z.name, categoria: z.category }) as ZonaParaCotizar);
   return { minutos: calcularDuracionTurno(paraCotizar, sexo, config) };
+}
+
+export type Profesional = { id: string; nombre: string; completo: string };
+
+/** Quiénes hacen el servicio en esas fechas. `nombre` es el de pila, salvo que
+ *  dos lo compartan: ahí va completo. */
+export async function profesionalesDelServicio(db: Db, servicioId: string, desde: string, hasta: string): Promise<Profesional[]> {
+  const acuerdos = await getAgreementsForServiceInRange(db, servicioId, desde, hasta);
+  const completos = [...new Map(acuerdos.map((a) => [a.providerId, a.providerName ?? ""])).entries()];
+  const dePila = new Map(completos.map(([id, n]) => [id, nombreDePila(n) ?? n]));
+  const repetido = (n: string) => [...dePila.values()].filter((x) => x === n).length > 1;
+  return completos.map(([id, n]) => ({ id, completo: n, nombre: repetido(dePila.get(id)!) ? n : dePila.get(id)! }));
+}
+
+/** Las que coinciden con el nombre que pidió la clienta; todas si no pidió. */
+export function elegirProfesionales(ps: Profesional[], pedida: string | null): Profesional[] {
+  if (!pedida) return ps;
+  const partes = normalize(pedida).split(/\s+/);
+  return ps.filter((p) => partes.every((x) => normalize(p.completo).split(/\s+/).includes(x)));
 }
 
 /** Sólo lee la agenda. La hora nunca se le pasa a la IA: se le da una marca y
@@ -95,17 +114,10 @@ export function herramientaDeTurnos(db: Db, consultados: DatosConsultados, turno
       }
       if (!servicioId) return { derivar: "Los turnos de depilación los ve una persona" };
 
-      const acuerdos = await getAgreementsForServiceInRange(db, servicioId, desde, fin);
-      const completos = [...new Map(acuerdos.map((a) => [a.providerId, a.providerName ?? ""])).entries()];
-      if (completos.length === 0) return { derivar: "No hay una profesional asignada a este servicio: lo ve una persona" };
-      const dePila = new Map(completos.map(([id, n]) => [id, nombreDePila(n) ?? n]));
-      const repetido = (n: string) => [...dePila.values()].filter((x) => x === n).length > 1;
-      const nombres = new Map(completos.map(([id, n]) => [id, repetido(dePila.get(id)!) ? n : dePila.get(id)!]));
-
-      const pedida = texto(args.profesional);
-      const elegidas = pedida
-        ? completos.filter(([, n]) => normalize(pedida).split(/\s+/).every((p) => normalize(n).split(/\s+/).includes(p))).map(([id]) => id)
-        : completos.map(([id]) => id);
+      const profesionales = await profesionalesDelServicio(db, servicioId, desde, fin);
+      if (profesionales.length === 0) return { derivar: "No hay una profesional asignada a este servicio: lo ve una persona" };
+      const nombres = new Map(profesionales.map((p) => [p.id, p.nombre]));
+      const elegidas = elegirProfesionales(profesionales, texto(args.profesional)).map((p) => p.id);
       if (elegidas.length === 0) {
         return { error: "Esa profesional no hace este servicio", profesionales: [...nombres.values()].sort() };
       }

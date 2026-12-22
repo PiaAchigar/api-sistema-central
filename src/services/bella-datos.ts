@@ -11,10 +11,13 @@ import { searchTreatments } from "../repositories/treatments.repo";
 import { dayOfWeek, utcToLocalDateString } from "../lib/time";
 import type { Herramienta } from "./bella-modelo";
 import { herramientaDeTurnos, type TurnosParaBella } from "./bella-turnos";
+import { herramientaDeReserva, type ConversacionDeBella } from "./bella-reserva";
+import type { ReservaPropuesta } from "../lib/turnos-de-bella";
 
 /** TODO lo que Bella puede saber sale de acá, y todo es de lectura. No agregar
  *  funciones que escriban: saldos, precios y deudas quedan fuera de su alcance
- *  (`automatizacion.md`, D6). */
+ *  (`automatizacion.md`, D6). `proponer_reserva` tampoco escribe: la reserva
+ *  la crea la ruta cuando una persona envía el borrador. */
 
 const SIN_PRECIO = "sin cargar: derivá a una persona";
 const recortar = (s: string | null | undefined, n = 500) =>
@@ -33,6 +36,8 @@ export type DatosDeBella = {
   /** Se va llenando a medida que el modelo consulta. */
   consultados: DatosConsultados;
   turnos?: TurnosParaBella;
+  /** La reserva que dejó lista `proponer_reserva`, si la hubo. */
+  reserva?: { valor: ReservaPropuesta | null };
 };
 
 const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -49,6 +54,7 @@ export async function prepararDatos(
   db: Db,
   embed: (texto: string) => Promise<number[]>,
   ahora: Date = new Date(),
+  conversacion: ConversacionDeBella | null = null,
 ): Promise<DatosDeBella> {
   const consultados: DatosConsultados = { importes: [], servicios: [] };
   const precio = (v: unknown): number | string => {
@@ -98,6 +104,7 @@ export async function prepararDatos(
   };
 
   const turnos: TurnosParaBella = { bloques: [], avisos: [] };
+  const reserva: { valor: ReservaPropuesta | null } = { valor: null };
   const herramientas: Herramienta[] = [
     {
       nombre: "buscar_servicios",
@@ -177,6 +184,7 @@ export async function prepararDatos(
         }),
     },
     herramientaDeTurnos(db, consultados, turnos),
+    herramientaDeReserva(db, consultados, conversacion, reserva),
   ];
 
   const horasConocidas = [
@@ -184,5 +192,5 @@ export async function prepararDatos(
     ...activas.map((f) => `${f.question} ${f.answer}`),
     ...promos.map((p) => p.description ?? ""),
   ].join("\n");
-  return { contexto: { texto, estado, horas: horasConocidas }, herramientas, consultados, turnos };
+  return { contexto: { texto, estado, horas: horasConocidas }, herramientas, consultados, turnos, reserva };
 }
