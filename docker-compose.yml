@@ -167,6 +167,7 @@ services:
       - ./src/db/migrations/1.74.0/01-bella.sql:/docker-entrypoint-initdb.d/61-bella.sql:ro
       - ./src/db/migrations/1.75.0/01-estado-cuenta-ia.sql:/docker-entrypoint-initdb.d/62-estado-cuenta-ia.sql:ro
       - ./src/db/migrations/1.76.0/01-faqs-sugeridas.sql:/docker-entrypoint-initdb.d/63-faqs-sugeridas.sql:ro
+      - ./src/db/migrations/1.77.0/01-bella-reservas.sql:/docker-entrypoint-initdb.d/64-bella-reservas.sql:ro
       - piubella-pgdata:/var/lib/postgresql/data
     healthcheck:
       # `-h 127.0.0.1` es a propósito: el servidor TEMPORAL que levanta el

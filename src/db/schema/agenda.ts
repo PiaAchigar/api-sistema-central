@@ -313,6 +313,12 @@ export const appointments = pgTable("appointments", {
   providerRate: decimal("provider_rate", { precision: 10, scale: 2 }),
   providerEarning: decimal("provider_earning", { precision: 10, scale: 2 }),
   notes: text("notes"),
+  /** 1.77.0 — Quién creó el turno. Bella usa BELLA_USER_ID; NULL en los demás. */
+  createdByUserId: uuid("created_by_user_id"),
+  /** 1.77.0 — La conversación de la que salió la reserva de Bella. */
+  conversationId: uuid("conversation_id"),
+  /** 1.77.0 — Bella creó la ficha para esta reserva. */
+  customerCreatedByBella: boolean("customer_created_by_bella").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

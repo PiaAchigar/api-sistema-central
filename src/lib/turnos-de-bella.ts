@@ -4,6 +4,23 @@ import { dayOfWeek, minutesToTime } from "./time";
  *  pone una marca ({turnos}) donde va: así no puede inventar un día, una hora
  *  ni una profesional. */
 
+/** La reserva que Bella propone y se crea al enviar el borrador (1.77.0). */
+export type ReservaPropuesta = {
+  serviceId: string;
+  serviceName: string;
+  providerId: string;
+  providerName: string;
+  /** ISO, UTC. */
+  start: string;
+  durationMinutes: number;
+  /** Para crear la ficha si quien escribe no tiene. */
+  nombreYApellido: string | null;
+  /** "Consulta de Cosmetología · Lunes 14/12 13:00 · Tamara" */
+  etiqueta: string;
+  /** "consulta de cosmetología el lunes 14/12 a las 13:00 con Tamara" */
+  frase: string;
+};
+
 /** Inicios libres, en minutos desde medianoche. */
 export type DiaLibre = { fecha: string; profesionales: { nombre: string; inicios: number[] }[] };
 export type Preferencia = { franja?: "mañana" | "tarde" | null; hora?: number | null };

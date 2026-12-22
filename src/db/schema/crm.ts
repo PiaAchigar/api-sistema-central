@@ -1,3 +1,4 @@
+import type { ReservaPropuesta } from "../../lib/turnos-de-bella";
 import {
   boolean,
   date,
@@ -254,6 +255,10 @@ export const bellaDrafts = pgTable("bella_drafts", {
   sentMessageId: uuid("sent_message_id"),
   /** La IA derivó porque no tenía el dato (1.76.0): cuenta para sugerir FAQs. */
   missingInfo: boolean("missing_info").notNull().default(false),
+  /** La reserva que se crea al enviar (1.77.0). */
+  reservation: jsonb("reservation").$type<ReservaPropuesta>(),
+  /** La reserva que se creó al enviar (1.77.0). */
+  appointmentId: uuid("appointment_id"),
   resolvedBy: varchar("resolved_by", { length: 255 }),
   resolvedAt: timestamp("resolved_at"),
   createdAt: timestamp("created_at").notNull().$defaultFn(() => new Date()),
