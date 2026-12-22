@@ -143,6 +143,17 @@ describe("proponer_reserva", () => {
     expect(r).toEqual({ pedir_nombre: true });
   });
 
+  it("deriva si la conversación no tiene contacto", async () => {
+    const [sinContacto] = await db.insert(conversations).values({ channel: "whatsapp" }).returning({ id: conversations.id });
+    const consultados: DatosConsultados = { importes: [], servicios: [{ id: peeling, nombre: "x", contraindicaciones: null }] };
+    const propuesta: { valor: ReservaPropuesta | null } = { valor: null };
+    const r = (await herramientaDeReserva(db, consultados, { id: sinContacto!.id, contactId: null }, propuesta).ejecutar({
+      servicio_id: peeling, fecha: MARTES, hora: "10:00", profesional: "Laura", nombre_y_apellido: "Ana Pérez", para_otra_persona: false,
+    })) as Record<string, unknown>;
+    await db.delete(conversations).where(eq(conversations.id, sinContacto!.id));
+    expect(r.derivar).toBeTruthy();
+  });
+
   it("deriva si es para otra persona", async () => {
     const { r, propuesta } = await proponer({ para_otra_persona: true });
     expect(r.derivar).toBeTruthy();

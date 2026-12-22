@@ -140,6 +140,11 @@ describe("qué contesta Bella", () => {
       reservation: RESERVA,
     });
   });
+  it("si deriva, un texto con {reserva} no llega al Inbox aunque haya propuesta", async () => {
+    const { deps } = que({ accion: "derivar", motivo: "Dudas", respuesta: "Te reservé {reserva}" });
+    const r = await pensarRespuesta(db, clienta("el lunes a las 9"), { ...deps, preparar: async () => ({ ...datos(), reserva: { valor: RESERVA } }) });
+    expect(r).toMatchObject({ needsHuman: true, content: null, reservation: null });
+  });
   it("{reserva} sin propuesta deriva sin texto", async () => {
     const r = await pensarRespuesta(db, clienta("el lunes a las 9"), que({ respuesta: "Te reservé {reserva}" }).deps);
     expect(r).toMatchObject({ needsHuman: true, content: null });

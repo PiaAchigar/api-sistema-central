@@ -61,6 +61,7 @@ export function herramientaDeReserva(
       const sit = conversacion
         ? await situacionParaReservar(db, conversacion.id)
         : { customerId: null, compartido: false, reservaVigente: false };
+      if (conversacion && !conversacion.contactId) return { derivar: "La conversación no tiene un contacto: la reserva la hace una persona" };
       if (sit.compartido) return { derivar: "Ese WhatsApp lo usan varias personas: la reserva la hace una persona" };
       if (sit.reservaVigente) return { derivar: "Ya tiene una reserva de Bella vigente: cambiarla lo ve una persona" };
 

@@ -144,6 +144,10 @@ export async function pensarRespuesta(
   if (final === null || horasSinRespaldo(texto, respaldo).length > 0) {
     return { status: "pending", needsHuman: true, reason: "Bella escribió un horario sin respaldo en la Agenda", content: null, ...uso };
   }
+  // Si deriva no se reserva nada: un "te reservé" no puede salir.
+  if (derivar && tieneMarca(texto, "reserva")) {
+    return { status: "pending", needsHuman: true, reason: r.motivo.trim() || "Bella no pudo dejar la reserva", content: null, reservation: null, ...uso };
+  }
   if (turnoPerdido && !derivar && !tieneMarca(texto, "turno_perdido")) {
     return { status: "pending", needsHuman: true, reason: "Bella no pudo armar la disculpa del turno que se ocupó", content: null, ...uso };
   }

@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { appointments, bellaDrafts, contacts, customers } from "../db/schema";
 import type { AppBindings } from "../env";
-import { AppError, badRequest, conflict } from "../lib/errors";
+import { AppError, conflict, unprocessable } from "../lib/errors";
 import type { ReservaPropuesta } from "../lib/turnos-de-bella";
 import {
   abrirBorrador,
@@ -28,6 +28,9 @@ export type ReservaCreada = {
 };
 
 /**
+ * Las faltas de datos son 422, no 400/409: no son un choque de horario y no
+ * tienen que disparar la disculpa.
+ *
  * Crea la reserva de 24 h del borrador: la ficha si quien escribe no tiene, y
  * el turno `reserved` con `createAppointment`, que valida horario, profesional
  * y que nadie haya tomado el lugar. Si el turno falla, la ficha nueva se borra.
@@ -37,7 +40,7 @@ export async function crearReservaDeBella(
   p: { draftId: string; conversationId: string; reserva: ReservaPropuesta },
 ): Promise<ReservaCreada> {
   const conv = await conversacionDeBella(db, p.conversationId);
-  if (!conv?.contactId) throw badRequest("La conversación no tiene contacto");
+  if (!conv?.contactId) throw unprocessable("La conversación no tiene contacto: la reserva la hace una persona");
   const contactId = conv.contactId;
   const [existente] = await db.select({ id: customers.id }).from(customers).where(eq(customers.contactId, contactId)).limit(1);
 
@@ -45,7 +48,7 @@ export async function crearReservaDeBella(
   let nombreAnterior: string | null = null;
   if (!customerId) {
     const nombre = p.reserva.nombreYApellido;
-    if (!nombre) throw badRequest("Falta el nombre y apellido para crear la ficha");
+    if (!nombre) throw unprocessable("Falta el nombre y apellido para crear la ficha: la reserva la hace una persona");
     ({ customerId, nombreAnterior } = await db.transaction(async (tx) => {
       const [c] = await tx.select({ name: contacts.name }).from(contacts).where(eq(contacts.id, contactId));
       await tx.update(contacts).set({ name: nombre, updatedAt: new Date() }).where(eq(contacts.id, contactId));

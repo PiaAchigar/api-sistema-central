@@ -198,6 +198,16 @@ describe("enviar un borrador con reserva", () => {
     expect(nuevo.warnings).toContain(AVISO_DE_CHOQUE);
   });
 
+  it("si falta el nombre para la ficha no lo trata como choque: devuelve el borrador y no rehace nada", async () => {
+    const c = await charla({ conFicha: false, nombre: null });
+    const generar = vi.fn();
+    const { r } = await enviar(c, undefined, { generar });
+    await expect(r).rejects.toMatchObject({ status: 422 });
+    expect(generar).not.toHaveBeenCalled();
+    expect(await borrador(c.draftId)).toMatchObject({ status: "pending" });
+    expect(await turnosDe(c.conversationId)).toEqual([]);
+  });
+
   it("si falla el envío se borra la reserva y la ficha nueva", async () => {
     const c = await charla({ conFicha: false, nombre: "María Pérez" });
     const { r } = await enviar(c, undefined, { enviar: async () => { throw new Error("Meta no respondió"); } });
