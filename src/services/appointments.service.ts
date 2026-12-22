@@ -77,6 +77,8 @@ export type CreateAppointmentInput = {
    * la pantalla mostraba 15 min y la base guardaba 12.
    */
   sexo?: Sexo;
+  /** Quién lo creó y de qué conversación salió (1.77.0). Sólo lo usa Bella. */
+  origen?: { createdByUserId: string; conversationId: string; customerCreatedByBella: boolean };
 };
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -317,6 +319,7 @@ export async function guardarTurno(tx: Tx, p: TurnoPreparado) {
     status: apptStatus,
     reservationExpiresAt,
     notes: input.notes ?? null,
+    ...(input.origen ?? {}),
   });
 
   // Las zonas elegidas, para el detalle del recibo y la trazabilidad de qué

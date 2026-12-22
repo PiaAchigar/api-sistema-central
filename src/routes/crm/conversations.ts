@@ -21,16 +21,14 @@ import { resolverConversacion } from "../../repositories/contact-links.repo";
 import { decodeMessageCursor } from "../../lib/message-cursor";
 import { checkRateLimit } from "../../services/rate-limiter.service";
 import { generarBorrador } from "../../services/bella.service";
-import { sugerirFaq, sugerirFaqDeBorrador } from "../../services/faq-sugeridas.service";
+import { sugerirFaq } from "../../services/faq-sugeridas.service";
+import { enviarBorrador } from "../../services/reserva-de-bella.service";
 import { candidataDeRespuestaManual } from "../../repositories/faq-sugeridas.repo";
 import { pedirBorrador, procesarMensajeEntrante } from "../../services/mensaje-entrante.service";
 import {
-  anotarMensajeEnviado,
   BELLA_USER_ID,
   borradorVigente,
   descartarBorrador,
-  devolverBorrador,
-  tomarBorrador,
   vencerBorradores,
 } from "../../repositories/bella.repo";
 import { sendAgentReply } from "../../services/messaging.service";
@@ -131,19 +129,12 @@ conversationsRouter.post(
       if (pregunta) c.executionCtx.waitUntil(sugerirFaq(db, c.env, { pregunta, respuesta: content }));
       return c.json(enviado, 201);
     }
-    const quien = c.get("userEmail");
-    if (!(await tomarBorrador(db, { id: draftId, conversationId: id, texto: content, quien }))) {
-      throw conflict("Este borrador ya se envió o ya no está vigente");
-    }
-    let msg;
-    try {
-      msg = await sendAgentReply(db, c.env, id, content, "bella");
-    } catch (err) {
-      await devolverBorrador(db, draftId);
-      throw err;
-    }
-    await anotarMensajeEnviado(db, draftId, msg.id);
-    c.executionCtx.waitUntil(sugerirFaqDeBorrador(db, c.env, draftId));
+    const msg = await enviarBorrador(
+      db,
+      c.env,
+      { conversationId: id, draftId, texto: content, quien: c.get("userEmail") },
+      { segundoPlano: (p) => c.executionCtx.waitUntil(p) },
+    );
     return c.json(msg, 201);
   },
 );

@@ -1,3 +1,4 @@
+import { BELLA_USER_ID } from "./bella.repo";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, lt, not, or, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
@@ -177,6 +178,10 @@ export async function listAppointmentsByRange(
       status: appointments.status,
       reservationExpiresAt: appointments.reservationExpiresAt,
       notes: appointments.notes,
+      // Reservas de Bella (1.77.0): la Agenda las pinta de lila y abre la charla.
+      createdByBella: sql<boolean>`coalesce(${appointments.createdByUserId} = ${BELLA_USER_ID}, false)`,
+      conversationId: appointments.conversationId,
+      customerCreatedByBella: appointments.customerCreatedByBella,
       providerPaymentType: appointments.providerPaymentType,
       providerRate: appointments.providerRate,
       providerEarning: appointments.providerEarning,

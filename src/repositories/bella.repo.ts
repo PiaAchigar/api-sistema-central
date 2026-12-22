@@ -176,7 +176,11 @@ export async function tomarBorrador(
         eq(bellaDrafts.status, "pending"),
       ),
     )
-    .returning({ id: bellaDrafts.id });
+    .returning({
+      id: bellaDrafts.id,
+      reservation: bellaDrafts.reservation,
+      triggerMessageId: bellaDrafts.triggerMessageId,
+    });
   return row ?? null;
 }
 
