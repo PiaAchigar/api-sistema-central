@@ -219,6 +219,39 @@ describe("enviar un borrador con reserva", () => {
     expect(await borrador(c.draftId)).toMatchObject({ status: "pending", appointmentId: null });
   });
 
+  it("si al enviar ya faltan menos de 2 horas lo trata como choque: no reserva y Bella se disculpa", async () => {
+    const c = await charla();
+    const generar = vi.fn(async () => {});
+    // El turno es el martes a las 10 y está libre; "ahora" es ese martes a las 9:30.
+    const { r } = await enviar(c, undefined, { generar, ahora: localDateTimeToUtc(MARTES, 570) });
+    await expect(r).rejects.toMatchObject({ status: 409, message: AVISO_DE_CHOQUE });
+    expect(await turnosDe(c.conversationId)).toEqual([]);
+    expect(generar).toHaveBeenCalledOnce();
+  });
+
+  it("si no se puede anotar el turno en el borrador, el turno y la ficha nueva se borran", async () => {
+    const c = await charla({ conFicha: false, nombre: "María Pérez" });
+    const original = db.update.bind(db);
+    const espia = vi.spyOn(db, "update").mockImplementation(((t: Parameters<typeof db.update>[0]) => {
+      const b = original(t);
+      if (t !== bellaDrafts) return b;
+      const set = b.set.bind(b);
+      b.set = ((v: Record<string, unknown>) => {
+        if (v.appointmentId) throw new Error("se cortó la base");
+        return set(v as never);
+      }) as typeof b.set;
+      return b;
+    }) as typeof db.update);
+    try {
+      await expect((await enviar(c)).r).rejects.toThrow("se cortó la base");
+    } finally {
+      espia.mockRestore();
+    }
+    expect(await turnosDe(c.conversationId)).toEqual([]);
+    expect(await db.select().from(customers).where(eq(customers.contactId, c.contactId))).toEqual([]);
+    expect((await borrador(c.draftId)).status).toBe("pending");
+  });
+
   it("editado y enviado igual reserva", async () => {
     const c = await charla();
     await (await enviar(c, "Te reservé el martes a las 10 con Laura, cualquier cosa avisame")).r;

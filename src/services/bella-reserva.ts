@@ -9,6 +9,9 @@ import { getAvailability } from "./availability.service";
 import type { Herramienta } from "./bella-modelo";
 import { ANTICIPACION_MIN, elegirProfesionales, profesionalesDelServicio } from "./bella-turnos";
 
+/** contacts.name es varchar(255); un nombre y apellido real entra de sobra en 120. */
+const MAX_NOMBRE = 120;
+
 export type ConversacionDeBella = { id: string; contactId: string | null };
 
 const OCUPADO = "Ese horario ya no figura libre en la Agenda";
@@ -45,6 +48,8 @@ export function herramientaDeReserva(
       },
     },
     ejecutar: async (args) => {
+      // Cada intento empieza de cero: si este falla, no queda propuesto uno anterior.
+      propuesta.valor = null;
       if (args.para_otra_persona === true) return { derivar: "El turno es para otra persona: lo reserva una persona del equipo" };
       const servicioId = texto(args.servicio_id);
       if (!servicioId || !consultados.servicios.some((s) => s.id === servicioId)) {
@@ -85,7 +90,7 @@ export function herramientaDeReserva(
       if (!libre) return { derivar: OCUPADO };
 
       const nombre = texto(args.nombre_y_apellido);
-      if (!sit.customerId && (!nombre || nombre.split(" ").length < 2)) return { pedir_nombre: true };
+      if (!sit.customerId && (!nombre || nombre.split(" ").length < 2 || nombre.length > MAX_NOMBRE)) return { pedir_nombre: true };
 
       const hhmm = minutesToTime(inicio);
       const dia = nombreDelDia(fecha);

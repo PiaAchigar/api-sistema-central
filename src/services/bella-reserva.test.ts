@@ -138,6 +138,23 @@ describe("proponer_reserva", () => {
     expect(propuesta!.nombreYApellido).toBe("María Pérez");
   });
 
+  it("un nombre larguísimo no alcanza: lo vuelve a pedir", async () => {
+    const { r, propuesta } = await proponer({ nombre_y_apellido: `María ${"x".repeat(200)}` }, conv.sinFicha);
+    expect(r).toEqual({ pedir_nombre: true });
+    expect(propuesta).toBeNull();
+  });
+
+  it("si un segundo intento en la misma respuesta falla, no queda propuesto el primero", async () => {
+    const consultados: DatosConsultados = { importes: [], servicios: [{ id: peeling, nombre: "x", contraindicaciones: null }] };
+    const propuesta: { valor: ReservaPropuesta | null } = { valor: null };
+    const conversacion = { id: conv.conFicha, contactId: await contactoDe(conv.conFicha) };
+    const h = herramientaDeReserva(db, consultados, conversacion, propuesta);
+    const base = { servicio_id: peeling, fecha: MARTES, profesional: "Laura", nombre_y_apellido: null, para_otra_persona: false };
+    expect(await h.ejecutar({ ...base, hora: "10:00" })).toEqual({ reserva: "{reserva}" });
+    expect(await h.ejecutar({ ...base, hora: "09:00" })).toMatchObject({ derivar: expect.any(String) });
+    expect(propuesta.valor).toBeNull();
+  });
+
   it("un nombre de una sola palabra no alcanza", async () => {
     const { r } = await proponer({ nombre_y_apellido: "María" }, conv.sinFicha);
     expect(r).toEqual({ pedir_nombre: true });

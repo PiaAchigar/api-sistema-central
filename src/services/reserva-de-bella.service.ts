@@ -13,6 +13,7 @@ import {
   tomarBorrador,
 } from "../repositories/bella.repo";
 import { createAppointment } from "./appointments.service";
+import { ANTICIPACION_MIN } from "./bella-turnos";
 import { AVISO_DE_CHOQUE, generarBorrador } from "./bella.service";
 import { sugerirFaqDeBorrador } from "./faq-sugeridas.service";
 import { sendAgentReply } from "./messaging.service";
@@ -38,7 +39,12 @@ export type ReservaCreada = {
 export async function crearReservaDeBella(
   db: Db,
   p: { draftId: string; conversationId: string; reserva: ReservaPropuesta },
+  ahora = new Date(),
 ): Promise<ReservaCreada> {
+  // Un borrador puede esperar horas: la anticipación se vuelve a mirar al enviar.
+  if (Date.parse(p.reserva.start) < ahora.getTime() + ANTICIPACION_MIN * 60_000) {
+    throw conflict("Faltan menos de 2 horas para ese turno");
+  }
   const conv = await conversacionDeBella(db, p.conversationId);
   if (!conv?.contactId) throw unprocessable("La conversación no tiene contacto: la reserva la hace una persona");
   const contactId = conv.contactId;
@@ -75,8 +81,14 @@ export async function crearReservaDeBella(
     if (customerCreated) await borrarFicha(db, customerId, contactId, nombreAnterior);
     throw err;
   }
-  await db.update(bellaDrafts).set({ appointmentId }).where(eq(bellaDrafts.id, p.draftId));
-  return { appointmentId, customerId, customerCreated, nombreAnterior, contactId };
+  const creada = { appointmentId, customerId, customerCreated, nombreAnterior, contactId };
+  try {
+    await db.update(bellaDrafts).set({ appointmentId }).where(eq(bellaDrafts.id, p.draftId));
+  } catch (err) {
+    await deshacerReservaDeBella(db, creada);
+    throw err;
+  }
+  return creada;
 }
 
 async function borrarFicha(db: Db, customerId: string, contactId: string, nombreAnterior: string | null) {
@@ -97,6 +109,8 @@ export type OpcionesDeEnvio = {
   segundoPlano: (p: Promise<unknown>) => void;
   enviar?: typeof sendAgentReply;
   generar?: typeof generarBorrador;
+  /** Para los tests. */
+  ahora?: Date;
 };
 
 /**
@@ -108,7 +122,7 @@ export async function enviarBorrador(
   db: Db,
   env: AppBindings,
   p: { conversationId: string; draftId: string; texto: string; quien: string | null },
-  { segundoPlano, enviar = sendAgentReply, generar = generarBorrador }: OpcionesDeEnvio,
+  { segundoPlano, enviar = sendAgentReply, generar = generarBorrador, ahora }: OpcionesDeEnvio,
 ) {
   // El candado: de dos envíos juntos, uno solo recibe la fila.
   const tomado = await tomarBorrador(db, { id: p.draftId, conversationId: p.conversationId, texto: p.texto, quien: p.quien });
@@ -117,7 +131,7 @@ export async function enviarBorrador(
   let reserva: ReservaCreada | null = null;
   if (tomado.reservation) {
     try {
-      reserva = await crearReservaDeBella(db, { draftId: p.draftId, conversationId: p.conversationId, reserva: tomado.reservation });
+      reserva = await crearReservaDeBella(db, { draftId: p.draftId, conversationId: p.conversationId, reserva: tomado.reservation }, ahora);
     } catch (err) {
       if (err instanceof AppError && (err.status === 409 || err.status === 400)) {
         await db.update(bellaDrafts).set({ status: "discarded", updatedAt: new Date() }).where(eq(bellaDrafts.id, p.draftId));
